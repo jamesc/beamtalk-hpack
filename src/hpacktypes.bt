@@ -55,20 +55,20 @@ sealed typed Object subclass: HPACKTypes
   /// HPACKTypes encodeInteger: 1337 prefix: 5 flags: 0   // => #(31, 154, 10)
   /// HPACKTypes encodeInteger: 42 prefix: 8 flags: 0   // => #(42)
   /// ```
-  class encodeInteger: value :: Integer prefix: p :: Integer flags: flags :: Integer -> List(Integer) =>
+  class encodeInteger: value :: Integer
+    prefix: p :: Integer
+    flags: flags :: Integer -> List(Integer) =>
     max := (1 bitShift: p) - 1
-    value < max ifTrue: [
-      #(flags bitOr: value)
-    ] ifFalse: [self continuation: value - max into: #(flags bitOr: max)]
+    value < max
+      ifTrue: [#(flags bitOr: value)]
+      ifFalse: [self continuation: value - max into: #(flags bitOr: max)]
 
   /// The continuation octets of an integer past its prefix (RFC 7541 §5.1):
   /// 7 bits each, low first, the high bit set on all but the last.
   class continuation: v :: Integer into: acc :: List(Integer) -> List(Integer) =>
-    v < 128 ifTrue: [
-      acc ++ #(v)
-    ] ifFalse: [
-      self continuation: (v bitShift: -7) into: acc ++ #((v bitAnd: 127) bitOr: 128)
-    ]
+    v < 128
+      ifTrue: [acc ++ #(v)]
+      ifFalse: [self continuation: (v bitShift: -7) into: acc ++ #((v bitAnd: 127) bitOr: 128)]
 
   /// Decode an integer with an n-bit prefix at the start of `bin`, the
   /// prefix's high bits ignored (hpax `decode_integer/2`). Answers
@@ -81,14 +81,13 @@ sealed typed Object subclass: HPACKTypes
     skip := 8 - p
     max := (1 bitShift: p) - 1
     bin match: [
-      <<_f:skip, v:p, rest/binary>> when: [skip >= 0] -> v < max
+      <<
+        _f:skip,
+        v:p,
+        rest/binary
+      >> when: [skip >= 0] -> v < max
         ifTrue: [{#ok, v, rest}]
-        ifFalse: [
-          self
-            decodeRest: rest
-            value: max
-            shift: 0
-        ];
+        ifFalse: [self decodeRest: rest value: max shift: 0];
       _ -> {#error, #bad_integer_encoding}
     ]
 
@@ -104,13 +103,12 @@ sealed typed Object subclass: HPACKTypes
   class decodeRest: bin :: Binary value: acc :: Integer shift: m :: Integer -> Tuple =>
     bin match: [
       <<0:1, v:7, rest/binary>> -> self finishInteger: acc + (v bitShift: m) rest: rest;
-      <<_:1, v:7, rest/binary>> -> m <= self maxShift
-        ifTrue: [
-          self
-            decodeRest: rest
-            value: acc + (v bitShift: m)
-            shift: m + 7
-        ]
+      <<
+        _:1,
+        v:7,
+        rest/binary
+      >> -> m <= self maxShift
+        ifTrue: [self decodeRest: rest value: acc + (v bitShift: m) shift: m + 7]
         ifFalse: [{#error, #bad_integer_encoding}];
       _ -> {#error, #bad_integer_encoding}
     ]
@@ -121,9 +119,7 @@ sealed typed Object subclass: HPACKTypes
   /// - `value` (Integer) — the decoded integer to check.
   /// - `rest` (Binary) — the bytes after the integer.
   class finishInteger: value :: Integer rest: rest :: Binary -> Tuple =>
-    value <= self maxInteger ifTrue: [
-      {#ok, value, rest}
-    ] ifFalse: [{#error, #bad_integer_encoding}]
+    value <= self maxInteger ifTrue: [{#ok, value, rest}] ifFalse: [{#error, #bad_integer_encoding}]
 
   // === String literals (RFC 7541 §5.2) ===
 
@@ -139,16 +135,13 @@ sealed typed Object subclass: HPACKTypes
 
   /// `encodeBinary:huffman:` for bytes already canonicalized to `Binary`.
   class encodeBytes: bin :: Binary huffman: h :: Boolean -> List =>
-    h ifTrue: [
-      self literal: (HPACKHuffman encodeBytes: bin) flags: 128
-    ] ifFalse: [self literal: bin flags: 0]
+    h
+      ifTrue: [self literal: (HPACKHuffman encodeBytes: bin) flags: 128]
+      ifFalse: [self literal: bin flags: 0]
 
   /// The length (7-bit prefix, `flags` its high bit) then the content.
   class literal: content :: Binary flags: flags :: Integer -> List =>
-    #((self
-      encodeInteger: content size
-      prefix: 7
-      flags: flags), content)
+    #((self encodeInteger: content size prefix: 7 flags: flags), content)
 
   /// Decode a string literal at the start of `bin` (hpax `decode_binary/1`).
   /// Answers `{#ok, content, rest}` or `{#error, reason}` (`#bad_binary_encoding`,
@@ -159,21 +152,10 @@ sealed typed Object subclass: HPACKTypes
   class decodeBinary: bin :: Binary -> Tuple =>
     bin match: [
       <<h:1, len7:7, rest/binary>> -> len7 < 127
-        ifTrue: [
-          self
-            decodeContent: rest
-            length: len7
-            huffman: h =:= 1
-        ]
+        ifTrue: [self decodeContent: rest length: len7 huffman: h =:= 1]
         ifFalse: [
-          (self
-            decodeRest: rest
-            value: 127
-            shift: 0) match: [
-            {#ok, len, tail} -> self
-              decodeContent: tail
-              length: len
-              huffman: h =:= 1;
+          (self decodeRest: rest value: 127 shift: 0) match: [
+            {#ok, len, tail} -> self decodeContent: tail length: len huffman: h =:= 1;
             {#error, reason} -> {#error, reason}
           ]
         ];

@@ -58,7 +58,9 @@ TestCase subclass: HPACKTableTest
     self assert: ((HPACKTable new: 100 huffman: #never) lookupByIndex: 0) isNil
 
   testLookupByIndexStatic =>
-    self assert: ((HPACKTable new: 100 huffman: #never) lookupByIndex: 1) equals: {(self bin: ":authority"), nil}
+    self
+      assert: ((HPACKTable new: 100 huffman: #never) lookupByIndex: 1)
+      equals: {(self bin: ":authority"), nil}
 
   testStaticTable =>
     // Pin the table RFC 7541 Appendix A fixes: 61 entries, well-known ends.
@@ -72,7 +74,9 @@ TestCase subclass: HPACKTableTest
   testLookupByIndexDynamic =>
     t := HPACKTable new: 100 huffman: #never
     t := t add: "my-header" value: "my-value"
-    self assert: (t lookupByIndex: (HPACKTable staticTableSize) + 1) equals: {(self bin: "my-header"), (self bin: "my-value")}
+    self
+      assert: (t lookupByIndex: (HPACKTable staticTableSize) + 1)
+      equals: {(self bin: "my-header"), (self bin: "my-value")}
 
   testAddTooBigEmpties =>
     t := HPACKTable new: 40 huffman: #never
@@ -106,7 +110,9 @@ TestCase subclass: HPACKTableTest
     self assert: t size equals: 40
     self assert: t maxTableSize equals: 60
     self assert: t protocolMaxTableSize equals: 60
-    self assert: (t lookupByIndex: HPACKTable dynamicTableStart) equals: {(self bin: "bbbb"), (self bin: "BBBB")}
+    self
+      assert: (t lookupByIndex: HPACKTable dynamicTableStart)
+      equals: {(self bin: "bbbb"), (self bin: "BBBB")}
 
   testDynamicResizeAboveSize =>
     t := HPACKTable new: 4096 huffman: #never
@@ -130,13 +136,12 @@ TestCase subclass: HPACKTableTest
     // fresh table. Names are lowercase letters, 8+ long, so they never
     // collide with a static full entry.
     self seedRandom: 40800311
-    200
-      timesRepeat: [
-        name := Binary fromBytes: (self randomLetters: 8 + ((Random nextInteger: 5) - 1))
-        value := Binary fromBytes: (self randomBytes: (Random nextInteger: 17) - 1)
-        t := (HPACKTable new: 10000 huffman: #never) add: name value: value
-        self assert: (t lookupByHeader: name value: value) equals: {#full, 62}
-      ]
+    200 timesRepeat: [
+      name := Binary fromBytes: (self randomLetters: 8 + ((Random nextInteger: 5) - 1))
+      value := Binary fromBytes: (self randomBytes: (Random nextInteger: 17) - 1)
+      t := (HPACKTable new: 10000 huffman: #never) add: name value: value
+      self assert: (t lookupByHeader: name value: value) equals: {#full, 62}
+    ]
 
   // === Helpers ===
   bin: s -> Binary => Binary fromIolist: s

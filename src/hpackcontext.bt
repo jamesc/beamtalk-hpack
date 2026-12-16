@@ -70,10 +70,7 @@ sealed typed Actor subclass: HPACKContext
   /// - `action` (Symbol) — one of `#store`, `#store_name`, `#no_store`, `#never_store`.
   /// - `headers` (List) — `{name, value}` pairs.
   encode: action :: Symbol headers: headers :: List -> Binary =>
-    {io, t} := HPACK
-      encode: action
-      headers: headers
-      table: self.table
+    {io, t} := HPACK encode: action headers: headers table: self.table
     self.table := t
     Binary fromIolist: io
 

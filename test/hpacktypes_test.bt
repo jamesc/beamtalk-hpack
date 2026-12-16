@@ -11,77 +11,82 @@ TestCase subclass: HPACKTypesTest
 
   // === Spec examples (RFC 7541 §C.1) ===
   testEncodeIntegers =>
-    self
-      assert: (HPACKTypes
-        encodeInteger: 10
-        prefix: 5
-        flags: 0)
-      equals: #(10)
-    self
-      assert: (HPACKTypes
-        encodeInteger: 1337
-        prefix: 5
-        flags: 0)
-      equals: #(31, 154, 10)
-    self
-      assert: (HPACKTypes
-        encodeInteger: 42
-        prefix: 8
-        flags: 0)
-      equals: #(42)
+    self assert: (HPACKTypes encodeInteger: 10 prefix: 5 flags: 0) equals: #(10)
+    self assert: (HPACKTypes encodeInteger: 1337 prefix: 5 flags: 0) equals: #(31, 154, 10)
+    self assert: (HPACKTypes encodeInteger: 42 prefix: 8 flags: 0) equals: #(42)
 
   testEncodeIntegerWithFlags =>
     // An indexed field for index 2: 0x80 | 2.
-    self
-      assert: (HPACKTypes
-        encodeInteger: 2
-        prefix: 7
-        flags: 128)
-      equals: #(130)
+    self assert: (HPACKTypes encodeInteger: 2 prefix: 7 flags: 128) equals: #(130)
     // A dynamic size update to 0: 0x20 | 0.
-    self
-      assert: (HPACKTypes
-        encodeInteger: 0
-        prefix: 5
-        flags: 32)
-      equals: #(32)
+    self assert: (HPACKTypes encodeInteger: 0 prefix: 5 flags: 32) equals: #(32)
 
   testDecodeIntegers =>
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(10, 102, 111, 111)) prefix: 5) equals: {#ok, 10, (Binary fromBytes: #(102, 111, 111))}
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(31, 154, 10, 102, 111, 111)) prefix: 5) equals: {#ok, 1337, (Binary fromBytes: #(102, 111, 111))}
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(42, 102, 111, 111)) prefix: 8) equals: {#ok, 42, (Binary fromBytes: #(102, 111, 111))}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(10, 102, 111, 111)) prefix: 5)
+      equals: {#ok, 10, (Binary fromBytes: #(102, 111, 111))}
+    self
+      assert: (HPACKTypes
+        decodeInteger: (Binary fromBytes: #(31, 154, 10, 102, 111, 111))
+        prefix: 5)
+      equals: {#ok, 1337, (Binary fromBytes: #(102, 111, 111))}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(42, 102, 111, 111)) prefix: 8)
+      equals: {#ok, 42, (Binary fromBytes: #(102, 111, 111))}
 
   testDecodeIntegerIgnoresFlagBits =>
     // 0x82 is an indexed field for index 2; the 7-bit prefix reads 2.
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(130)) prefix: 7) equals: {#ok, 2, (Binary fromBytes: #())}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(130)) prefix: 7)
+      equals: {#ok, 2, (Binary fromBytes: #())}
 
   testDecodeIntegerBadData =>
     // Empty input and truncated continuations fail (hpax `:error`, here
     // with the reason hpax's caller attaches).
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #()) prefix: 5) equals: {#error, #bad_integer_encoding}
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(255)) prefix: 5) equals: {#error, #bad_integer_encoding}
-    self assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(255, 128)) prefix: 5) equals: {#error, #bad_integer_encoding}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #()) prefix: 5)
+      equals: {#error, #bad_integer_encoding}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(255)) prefix: 5)
+      equals: {#error, #bad_integer_encoding}
+    self
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(255, 128)) prefix: 5)
+      equals: {#error, #bad_integer_encoding}
 
   // === Malformed string literals (RFC 7541 §5.2) ===
   testDecodeBinaryBadData =>
     // Empty input has no length octet.
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #())) equals: {#error, #bad_binary_encoding}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #()))
+      equals: {#error, #bad_binary_encoding}
     // Length 3 but only 2 content bytes follow.
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(3, 97, 98))) equals: {#error, #bad_binary_encoding}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(3, 97, 98)))
+      equals: {#error, #bad_binary_encoding}
     // Length 1 with no content at all.
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(1))) equals: {#error, #bad_binary_encoding}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(1)))
+      equals: {#error, #bad_binary_encoding}
     // Huffman flag with a truncated length (127 prefix, no continuation).
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(255))) equals: {#error, #bad_integer_encoding}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(255)))
+      equals: {#error, #bad_integer_encoding}
     // A length (127 + 59 + 9 * 128 = 1338) far past the input.
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(127, 187, 9, 97))) equals: {#error, #bad_binary_encoding}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(127, 187, 9, 97)))
+      equals: {#error, #bad_binary_encoding}
     // Huffman flag over bytes that are not EOS-padded.
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(129, 0))) equals: {#error, {#protocol_error, #invalid_huffman_encoding}}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: #(129, 0)))
+      equals: {#error, {#protocol_error, #invalid_huffman_encoding}}
 
   testDecodeBinaryEveryPrefixOfValidLiteral =>
     // The C.4.1 Huffman literal `www.example.com`: every strict prefix is
     // an error, never a crash and never a short success.
     wire := #(140, 241, 227, 194, 229, 242, 58, 107, 160, 171, 144, 244, 255)
-    self assert: (HPACKTypes decodeBinary: (Binary fromBytes: wire)) equals: {#ok, (HPACKTypes canon: "www.example.com"), (Binary fromBytes: #())}
+    self
+      assert: (HPACKTypes decodeBinary: (Binary fromBytes: wire))
+      equals: {#ok, (HPACKTypes canon: "www.example.com"), (Binary fromBytes: #())}
     1
       to: wire size - 1
       do: [:n :: Integer |
@@ -92,19 +97,15 @@ TestCase subclass: HPACKTypesTest
   // === 2^32 - 1 bound (RFC 7541 §5.1; hpax CVE-2026-58226) ===
   testDecodeIntegerMax =>
     max := 4294967295
-    wire := Binary
-      fromBytes: (HPACKTypes
-        encodeInteger: max
-        prefix: 5
-        flags: 0)
-    self assert: (HPACKTypes decodeInteger: (wire concat: (Binary fromBytes: #(114, 101, 115, 116))) prefix: 5) equals: {#ok, max, (Binary fromBytes: #(114, 101, 115, 116))}
+    wire := Binary fromBytes: (HPACKTypes encodeInteger: max prefix: 5 flags: 0)
+    self
+      assert: (HPACKTypes
+        decodeInteger: (wire concat: (Binary fromBytes: #(114, 101, 115, 116)))
+        prefix: 5)
+      equals: {#ok, max, (Binary fromBytes: #(114, 101, 115, 116))}
 
   testDecodeIntegerRejectsAboveMax =>
-    wire := Binary
-      fromBytes: (HPACKTypes
-        encodeInteger: 4294967296
-        prefix: 5
-        flags: 0)
+    wire := Binary fromBytes: (HPACKTypes encodeInteger: 4294967296 prefix: 5 flags: 0)
     self assert: (HPACKTypes decodeInteger: wire prefix: 5) equals: {#error, #bad_integer_encoding}
 
   testDecodeIntegerLongContinuationRunIsFast =>
@@ -120,29 +121,24 @@ TestCase subclass: HPACKTypesTest
   // === Seeded loops (hpax's StreamData properties) ===
   testIntegersCircularSeeded =>
     self seedRandom: 40800111
-    300
-      timesRepeat: [
-        value := (Random nextInteger: 4294967296) - 1
-        prefix := Random nextInteger: 8
-        cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
-        wire := (Binary
-          fromBytes: (HPACKTypes
-            encodeInteger: value
-            prefix: prefix
-            flags: 0)) concat: cruft
-        self assert: (HPACKTypes decodeInteger: wire prefix: prefix) equals: {#ok, value, cruft}
-      ]
+    300 timesRepeat: [
+      value := (Random nextInteger: 4294967296) - 1
+      prefix := Random nextInteger: 8
+      cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
+      wire := (Binary fromBytes: (HPACKTypes encodeInteger: value prefix: prefix flags: 0))
+        concat: cruft
+      self assert: (HPACKTypes decodeInteger: wire prefix: prefix) equals: {#ok, value, cruft}
+    ]
 
   testStringsCircularSeeded =>
     self seedRandom: 40800112
-    200
-      timesRepeat: [
-        string := Binary fromBytes: (self randomBytes: (Random nextInteger: 33) - 1)
-        cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
-        huffman := (Random nextInteger: 2) =:= 1
-        wire := Binary fromIolist: #((HPACKTypes encodeBinary: string huffman: huffman), cruft)
-        self assert: (HPACKTypes decodeBinary: wire) equals: {#ok, string, cruft}
-      ]
+    200 timesRepeat: [
+      string := Binary fromBytes: (self randomBytes: (Random nextInteger: 33) - 1)
+      cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
+      huffman := (Random nextInteger: 2) =:= 1
+      wire := Binary fromIolist: #((HPACKTypes encodeBinary: string huffman: huffman), cruft)
+      self assert: (HPACKTypes decodeBinary: wire) equals: {#ok, string, cruft}
+    ]
 
   // === Helpers ===
 
