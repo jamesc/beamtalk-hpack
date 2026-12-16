@@ -3,7 +3,7 @@
 
 [package]
 name = "hpack"
-version = "0.1.1"
+version = "0.1.2"
 description = "HPACK header compression for HTTP/2, a pure-Beamtalk port of hpax"
 
 [dependencies]
