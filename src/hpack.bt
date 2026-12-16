@@ -32,7 +32,8 @@ sealed typed Object subclass: HPACK
   /// t := HPACK newTable: 4096
   /// t maxTableSize   // => 4096
   /// ```
-  class newTable: maxSize :: Integer -> HPACKTable => self newTable: maxSize huffman: #never
+  class newTable: maxSize :: Integer -> HPACKTable =>
+    self newTable: maxSize huffman: #never
 
   /// Create a table with the given Huffman policy, `#always` or `#never`
   /// (hpax `new/2`). Anything else raises. (Named `newTable:` because bare
@@ -49,7 +50,8 @@ sealed typed Object subclass: HPACK
   /// ## Arguments
   /// - `t` (HPACKTable) — the table to resize.
   /// - `n` (Integer) — the new protocol maximum size in bytes.
-  class resize: t :: HPACKTable newMax: n :: Integer -> HPACKTable => t resize: n
+  class resize: t :: HPACKTable newMax: n :: Integer -> HPACKTable =>
+    t resize: n
 
   // === Decoding ===
 
@@ -76,13 +78,10 @@ sealed typed Object subclass: HPACK
   /// §6.3): resize when within the protocol maximum, else `#protocol_error`.
   class decodeResize: hbf :: Binary table: t :: HPACKTable -> Tuple =>
     (HPACKTypes decodeInteger: hbf prefix: 5) match: [
-      {
-        #ok,
-        newMax,
-        rest
-      } -> newMax <= t protocolMaxTableSize
-        ifTrue: [self decode: rest table: (t dynamicResize: newMax)]
-        ifFalse: [{#error, #protocol_error}];
+      {#ok, newMax, rest} ->
+        newMax <= t protocolMaxTableSize
+          ifTrue: [self decode: rest table: (t dynamicResize: newMax)]
+          ifFalse: [{#error, #protocol_error}];
       {#error, reason} -> {#error, reason}
     ]
 
@@ -105,9 +104,9 @@ sealed typed Object subclass: HPACK
 
   /// Emit an indexed header, failing unknown indexes (hpax `lookup_by_index!`).
   class finishIndexed: index :: Integer
-    tail: tail :: Binary
-    table: t :: HPACKTable
-    acc: acc :: List -> Tuple =>
+      tail: tail :: Binary
+      table: t :: HPACKTable
+      acc: acc :: List -> Tuple =>
     (t lookupByIndex: index) match: [
       {n, v} -> self decodeHeaders: tail table: t acc: (acc addFirst: {n, v});
       _ -> {#error, {#index_not_found, index}}
@@ -131,18 +130,15 @@ sealed typed Object subclass: HPACK
 
   /// The value half of `storeNew:value:`.
   class storeNewValue: bin :: Binary
-    name: name :: Binary
-    table: t :: HPACKTable
-    acc: acc :: List -> Tuple =>
+      name: name :: Binary
+      table: t :: HPACKTable
+      acc: acc :: List -> Tuple =>
     (HPACKTypes decodeBinary: bin) match: [
-      {
-        #ok,
-        value,
-        rest
-      } -> self
-        decodeHeaders: rest
-        table: (t addBytes: name value: value)
-        acc: (acc addFirst: {name, value});
+      {#ok, value, rest} ->
+        self
+          decodeHeaders: rest
+          table: (t addBytes: name value: value)
+          acc: (acc addFirst: {name, value});
       {#error, reason} -> {#error, reason}
     ]
 
@@ -155,15 +151,12 @@ sealed typed Object subclass: HPACK
 
   /// The value half of `storeIndexed:value:`.
   class storeIndexedValue: bin :: Binary
-    index: index :: Integer
-    table: t :: HPACKTable
-    acc: acc :: List -> Tuple =>
+      index: index :: Integer
+      table: t :: HPACKTable
+      acc: acc :: List -> Tuple =>
     (HPACKTypes decodeBinary: bin) match: [
-      {
-        #ok,
-        value,
-        rest
-      } -> self finishNamed: index value: value rest: rest table: t acc: acc add: true;
+      {#ok, value, rest} ->
+        self finishNamed: index value: value rest: rest table: t acc: acc add: true;
       {#error, reason} -> {#error, reason}
     ]
 
@@ -185,9 +178,9 @@ sealed typed Object subclass: HPACK
 
   /// The value half of `plainNew:value:`.
   class plainNewValue: bin :: Binary
-    name: name :: Binary
-    table: t :: HPACKTable
-    acc: acc :: List -> Tuple =>
+      name: name :: Binary
+      table: t :: HPACKTable
+      acc: acc :: List -> Tuple =>
     (HPACKTypes decodeBinary: bin) match: [
       {#ok, value, rest} -> self decodeHeaders: rest table: t acc: (acc addFirst: {name, value});
       {#error, reason} -> {#error, reason}
@@ -202,38 +195,33 @@ sealed typed Object subclass: HPACK
 
   /// The value half of `plainIndexed:value:`.
   class plainIndexedValue: bin :: Binary
-    index: index :: Integer
-    table: t :: HPACKTable
-    acc: acc :: List -> Tuple =>
+      index: index :: Integer
+      table: t :: HPACKTable
+      acc: acc :: List -> Tuple =>
     (HPACKTypes decodeBinary: bin) match: [
-      {
-        #ok,
-        value,
-        rest
-      } -> self finishNamed: index value: value rest: rest table: t acc: acc add: false;
+      {#ok, value, rest} ->
+        self finishNamed: index value: value rest: rest table: t acc: acc add: false;
       {#error, reason} -> {#error, reason}
     ]
 
   /// Look a literal's indexed name up and emit it, storing when `store`
   /// (hpax `lookup_by_index!`).
   class finishNamed: index :: Integer
-    value: value :: Binary
-    rest: rest :: Binary
-    table: t :: HPACKTable
-    acc: acc :: List
-    add: store :: Boolean -> Tuple =>
+      value: value :: Binary
+      rest: rest :: Binary
+      table: t :: HPACKTable
+      acc: acc :: List
+      add: store :: Boolean -> Tuple =>
     (t lookupByIndex: index) match: [
-      {
-        name,
-        _
-      } -> store
-        ifTrue: [
-          self
-            decodeHeaders: rest
-            table: (t addBytes: name value: value)
-            acc: (acc addFirst: {name, value})
-        ]
-        ifFalse: [self decodeHeaders: rest table: t acc: (acc addFirst: {name, value})];
+      {name, _} ->
+        store
+          ifTrue: [
+            self
+              decodeHeaders: rest
+              table: (t addBytes: name value: value)
+              acc: (acc addFirst: {name, value})
+          ]
+          ifFalse: [self decodeHeaders: rest table: t acc: (acc addFirst: {name, value})];
       _ -> {#error, {#index_not_found, index}}
     ]
 
@@ -285,81 +273,77 @@ sealed typed Object subclass: HPACK
   /// Encode one validated header (bytes canonicalized once, here) by its
   /// table lookup.
   class encodeHeader: action :: Symbol
-    name: name :: Binary
-    value: value :: Binary
-    table: t :: HPACKTable
-    rest: rest :: List
-    acc: acc :: List -> Tuple =>
+      name: name :: Binary
+      value: value :: Binary
+      table: t :: HPACKTable
+      rest: rest :: List
+      acc: acc :: List -> Tuple =>
     h := t huffmanEncoding =:= #always
     (t lookupBytes: name value: value) match: [
-      {
-        #full,
-        index
-      } -> self
-        encodeHeaders: rest
-        table: t
-        acc: #(acc, (HPACKTypes encodeInteger: index prefix: 7 flags: 128));
-      {
-        #name,
-        index
-      } -> self
-        encodeNamed: action
-        index: index
-        name: name
-        value: value
-        huffman: h
-        table: t
-        rest: rest
-        acc: acc;
+      {#full, index} ->
+        self
+          encodeHeaders: rest
+          table: t
+          acc: #(acc, (HPACKTypes encodeInteger: index prefix: 7 flags: 128));
+      {#name, index} ->
+        self
+          encodeNamed: action
+          index: index
+          name: name
+          value: value
+          huffman: h
+          table: t
+          rest: rest
+          acc: acc;
       _ -> self encodeNew: action name: name value: value huffman: h table: t rest: rest acc: acc
     ]
 
   /// Encode a header whose name is indexed (hpax's `{:name, index}` cases).
   class encodeNamed: action :: Symbol
-    index: i :: Integer
-    name: n :: Binary
-    value: v :: Binary
-    huffman: h :: Boolean
-    table: t :: HPACKTable
-    rest: rest :: List
-    acc: acc :: List -> Tuple =>
+      index: i :: Integer
+      name: n :: Binary
+      value: v :: Binary
+      huffman: h :: Boolean
+      table: t :: HPACKTable
+      rest: rest :: List
+      acc: acc :: List -> Tuple =>
     action match: [
-      #store -> self
-        encodeHeaders: rest
-        table: (t addBytes: n value: v)
-        acc: #(acc, (self literalIndexing: i value: v huffman: h));
-      #never_store -> self
-        encodeHeaders: rest
-        table: t
-        acc: #(acc, (self literalNever: i value: v huffman: h));
+      #store ->
+        self
+          encodeHeaders: rest
+          table: (t addBytes: n value: v)
+          acc: #(acc, (self literalIndexing: i value: v huffman: h));
+      #never_store ->
+        self encodeHeaders: rest table: t acc: #(acc, (self literalNever: i value: v huffman: h));
       _ -> self encodeHeaders: rest table: t acc: #(acc, (self literalPlain: i value: v huffman: h))
     ]
 
   /// Encode a header whose name is new (hpax's `:not_found` cases).
   class encodeNew: action :: Symbol
-    name: n :: Binary
-    value: v :: Binary
-    huffman: h :: Boolean
-    table: t :: HPACKTable
-    rest: rest :: List
-    acc: acc :: List -> Tuple =>
+      name: n :: Binary
+      value: v :: Binary
+      huffman: h :: Boolean
+      table: t :: HPACKTable
+      rest: rest :: List
+      acc: acc :: List -> Tuple =>
     action match: [
-      #store -> self
-        encodeHeaders: rest
-        table: (t addBytes: n value: v)
-        acc: #(acc, (self literalIndexingNew: n value: v huffman: h));
-      #store_name -> self
-        encodeHeaders: rest
-        table: (t addBytes: n value: v)
-        acc: #(acc, (self literalIndexingNew: n value: v huffman: h));
-      #never_store -> self
-        encodeHeaders: rest
-        table: t
-        acc: #(acc, (self literalNeverNew: n value: v huffman: h));
-      _ -> self
-        encodeHeaders: rest
-        table: t
-        acc: #(acc, (self literalPlainNew: n value: v huffman: h))
+      #store ->
+        self
+          encodeHeaders: rest
+          table: (t addBytes: n value: v)
+          acc: #(acc, (self literalIndexingNew: n value: v huffman: h));
+      #store_name ->
+        self
+          encodeHeaders: rest
+          table: (t addBytes: n value: v)
+          acc: #(acc, (self literalIndexingNew: n value: v huffman: h));
+      #never_store ->
+        self
+          encodeHeaders: rest
+          table: t
+          acc: #(acc, (self literalNeverNew: n value: v huffman: h));
+      _ ->
+        self encodeHeaders: rest table: t acc: #(acc, (self literalPlainNew: n value: v huffman: h))
     ]
 
   /// An indexed header field (RFC 7541 §6.1): `1` plus a 7-bit prefix.

@@ -20,11 +20,9 @@ TestCase subclass: HPACKBenchTest
     // Warm up: build the Huffman tables once, outside the timing.
     HPACKHuffman tables
     {warm, _} := HPACK encode: headers table: (HPACK newTable: 4096 huffman: #always)
-    {
-      #ok,
-      back,
-      _
-    } := HPACK decode: (Binary fromIolist: warm) table: (HPACK newTable: 4096 huffman: #always)
+    {#ok, back, _} := HPACK
+      decode: (Binary fromIolist: warm)
+      table: (HPACK newTable: 4096 huffman: #always)
     self assert: back size equals: 6
     t0 := Erlang erlang monotonic_time: #microsecond
     n timesRepeat: [
@@ -37,5 +35,6 @@ TestCase subclass: HPACKBenchTest
     (File mkdirAll: "_build/bench") unwrap
     (File
       writeAll: "_build/bench/hpack.txt"
-      contents: "beamtalk-hpack encode+decode x{n}: {total} us total") unwrap
+      contents: "beamtalk-hpack encode+decode x{n}: {total} us total"
+    ) unwrap
     self assert: total > 0

@@ -26,9 +26,8 @@ TestCase subclass: HPACKTypesTest
       assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(10, 102, 111, 111)) prefix: 5)
       equals: {#ok, 10, (Binary fromBytes: #(102, 111, 111))}
     self
-      assert: (HPACKTypes
-        decodeInteger: (Binary fromBytes: #(31, 154, 10, 102, 111, 111))
-        prefix: 5)
+      assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(31, 154, 10, 102, 111, 111)) prefix: 5
+      )
       equals: {#ok, 1337, (Binary fromBytes: #(102, 111, 111))}
     self
       assert: (HPACKTypes decodeInteger: (Binary fromBytes: #(42, 102, 111, 111)) prefix: 8)
@@ -101,7 +100,8 @@ TestCase subclass: HPACKTypesTest
     self
       assert: (HPACKTypes
         decodeInteger: (wire concat: (Binary fromBytes: #(114, 101, 115, 116)))
-        prefix: 5)
+        prefix: 5
+      )
       equals: {#ok, max, (Binary fromBytes: #(114, 101, 115, 116))}
 
   testDecodeIntegerRejectsAboveMax =>

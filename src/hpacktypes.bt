@@ -56,8 +56,8 @@ sealed typed Object subclass: HPACKTypes
   /// HPACKTypes encodeInteger: 42 prefix: 8 flags: 0   // => #(42)
   /// ```
   class encodeInteger: value :: Integer
-    prefix: p :: Integer
-    flags: flags :: Integer -> List(Integer) =>
+      prefix: p :: Integer
+      flags: flags :: Integer -> List(Integer) =>
     max := (1 bitShift: p) - 1
     value < max
       ifTrue: [#(flags bitOr: value)]
@@ -81,13 +81,8 @@ sealed typed Object subclass: HPACKTypes
     skip := 8 - p
     max := (1 bitShift: p) - 1
     bin match: [
-      <<
-        _f:skip,
-        v:p,
-        rest/binary
-      >> when: [skip >= 0] -> v < max
-        ifTrue: [{#ok, v, rest}]
-        ifFalse: [self decodeRest: rest value: max shift: 0];
+      <<_f:skip, v:p, rest/binary>> when: [skip >= 0] ->
+        v < max ifTrue: [{#ok, v, rest}] ifFalse: [self decodeRest: rest value: max shift: 0];
       _ -> {#error, #bad_integer_encoding}
     ]
 
@@ -103,13 +98,10 @@ sealed typed Object subclass: HPACKTypes
   class decodeRest: bin :: Binary value: acc :: Integer shift: m :: Integer -> Tuple =>
     bin match: [
       <<0:1, v:7, rest/binary>> -> self finishInteger: acc + (v bitShift: m) rest: rest;
-      <<
-        _:1,
-        v:7,
-        rest/binary
-      >> -> m <= self maxShift
-        ifTrue: [self decodeRest: rest value: acc + (v bitShift: m) shift: m + 7]
-        ifFalse: [{#error, #bad_integer_encoding}];
+      <<_:1, v:7, rest/binary>> ->
+        m <= self maxShift
+          ifTrue: [self decodeRest: rest value: acc + (v bitShift: m) shift: m + 7]
+          ifFalse: [{#error, #bad_integer_encoding}];
       _ -> {#error, #bad_integer_encoding}
     ]
 

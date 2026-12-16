@@ -107,9 +107,15 @@ TestCase subclass: HPACKTableTest
     t := t add: "aaaa" value: "AAAA"
     t := t add: "bbbb" value: "BBBB"
     t := t resize: 60
-    self assert: t size equals: 40
-    self assert: t maxTableSize equals: 60
-    self assert: t protocolMaxTableSize equals: 60
+    self
+      assert: t size
+      equals: 40
+    self
+      assert: t maxTableSize
+      equals: 60
+    self
+      assert: t protocolMaxTableSize
+      equals: 60
     self
       assert: (t lookupByIndex: HPACKTable dynamicTableStart)
       equals: {(self bin: "bbbb"), (self bin: "BBBB")}
