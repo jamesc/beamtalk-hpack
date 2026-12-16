@@ -58,7 +58,69 @@ sealed typed Value subclass: HPACKTable
 
   /// The static table (RFC 7541 Appendix A), oldest-first: index 1 is first.
   class staticTable -> List(Tuple) =>
-    #({":authority", nil}, {":method", "GET"}, {":method", "POST"}, {":path", "/"}, {":path", "/index.html"}, {":scheme", "http"}, {":scheme", "https"}, {":status", "200"}, {":status", "204"}, {":status", "206"}, {":status", "304"}, {":status", "400"}, {":status", "404"}, {":status", "500"}, {"accept-charset", nil}, {"accept-encoding", "gzip, deflate"}, {"accept-language", nil}, {"accept-ranges", nil}, {"accept", nil}, {"access-control-allow-origin", nil}, {"age", nil}, {"allow", nil}, {"authorization", nil}, {"cache-control", nil}, {"content-disposition", nil}, {"content-encoding", nil}, {"content-language", nil}, {"content-length", nil}, {"content-location", nil}, {"content-range", nil}, {"content-type", nil}, {"cookie", nil}, {"date", nil}, {"etag", nil}, {"expect", nil}, {"expires", nil}, {"from", nil}, {"host", nil}, {"if-match", nil}, {"if-modified-since", nil}, {"if-none-match", nil}, {"if-range", nil}, {"if-unmodified-since", nil}, {"last-modified", nil}, {"link", nil}, {"location", nil}, {"max-forwards", nil}, {"proxy-authenticate", nil}, {"proxy-authorization", nil}, {"range", nil}, {"referer", nil}, {"refresh", nil}, {"retry-after", nil}, {"server", nil}, {"set-cookie", nil}, {"strict-transport-security", nil}, {"transfer-encoding", nil}, {"user-agent", nil}, {"vary", nil}, {"via", nil}, {"www-authenticate", nil})
+    #(
+      {":authority", nil},
+      {":method", "GET"},
+      {":method", "POST"},
+      {":path", "/"},
+      {":path", "/index.html"},
+      {":scheme", "http"},
+      {":scheme", "https"},
+      {":status", "200"},
+      {":status", "204"},
+      {":status", "206"},
+      {":status", "304"},
+      {":status", "400"},
+      {":status", "404"},
+      {":status", "500"},
+      {"accept-charset", nil},
+      {"accept-encoding", "gzip, deflate"},
+      {"accept-language", nil},
+      {"accept-ranges", nil},
+      {"accept", nil},
+      {"access-control-allow-origin", nil},
+      {"age", nil},
+      {"allow", nil},
+      {"authorization", nil},
+      {"cache-control", nil},
+      {"content-disposition", nil},
+      {"content-encoding", nil},
+      {"content-language", nil},
+      {"content-length", nil},
+      {"content-location", nil},
+      {"content-range", nil},
+      {"content-type", nil},
+      {"cookie", nil},
+      {"date", nil},
+      {"etag", nil},
+      {"expect", nil},
+      {"expires", nil},
+      {"from", nil},
+      {"host", nil},
+      {"if-match", nil},
+      {"if-modified-since", nil},
+      {"if-none-match", nil},
+      {"if-range", nil},
+      {"if-unmodified-since", nil},
+      {"last-modified", nil},
+      {"link", nil},
+      {"location", nil},
+      {"max-forwards", nil},
+      {"proxy-authenticate", nil},
+      {"proxy-authorization", nil},
+      {"range", nil},
+      {"referer", nil},
+      {"refresh", nil},
+      {"retry-after", nil},
+      {"server", nil},
+      {"set-cookie", nil},
+      {"strict-transport-security", nil},
+      {"transfer-encoding", nil},
+      {"user-agent", nil},
+      {"vary", nil},
+      {"via", nil},
+      {"www-authenticate", nil}
+    )
 
   /// The number of static entries (61).
   class staticTableSize -> Integer => 61
@@ -74,29 +136,26 @@ sealed typed Value subclass: HPACKTable
   /// its first (lowest) index. Header lookups are then one or two map reads
   /// instead of a scan over 61 entries.
   class staticIndex -> Tuple =>
-    {entries, index} := PersistentTerm at: #hpack_static_index_v1 ifAbsentPut: [
-      self buildStaticIndex
-    ]
+    {
+      entries,
+      index
+    } := PersistentTerm at: #hpack_static_index_v1 ifAbsentPut: [self buildStaticIndex]
     {entries, index}
 
   /// Canonicalize and index the static table (pure and deterministic).
   class buildStaticIndex -> Tuple =>
-    pairs := HPACKTable staticTable
-      collect: [:e :: Tuple |
-        {name, value} := e
-        {(HPACKTypes canon: name), self canonValue: value}
-      ]
+    pairs := HPACKTable staticTable collect: [:e :: Tuple |
+      {name, value} := e
+      {(HPACKTypes canon: name), self canonValue: value}
+    ]
     index := Dictionary new
     i := 0
-    pairs
-      do: [:pair :: Tuple |
-        i := i + 1
-        {name, value} := pair
-        (index includesKey: name) ifFalse: [index := index at: name put: i]
-        value isNil ifFalse: [
-          (index includesKey: pair) ifFalse: [index := index at: pair put: i]
-        ]
-      ]
+    pairs do: [:pair :: Tuple |
+      i := i + 1
+      {name, value} := pair
+      (index includesKey: name) ifFalse: [index := index at: name put: i]
+      value isNil ifFalse: [(index includesKey: pair) ifFalse: [index := index at: pair put: i]]
+    ]
     {(Tuple withAll: pairs), index}
 
   /// The canonicalized static table as a list of pairs, index 1 first.
@@ -134,16 +193,9 @@ sealed typed Value subclass: HPACKTable
     e := n size + v size + 32
     max := self.maxTableSize
     e > max
-      ifTrue: [
-        self
-          withEntries: #()
-          size: 0
-          length: 0
-      ]
+      ifTrue: [self withEntries: #() size: 0 length: 0]
       ifFalse: [
-        (self.size + e > max ifTrue: [
-          self evictToSize: max - e
-        ] ifFalse: [self])
+        (self.size + e > max ifTrue: [self evictToSize: max - e] ifFalse: [self])
           addHeader: n
           value: v
           size: e
@@ -189,9 +241,7 @@ sealed typed Value subclass: HPACKTable
         index <= static
           ifTrue: [(HPACKTable staticIndex at: 1) at: index]
           ifFalse: [
-            index - static <= self length ifTrue: [
-              self entries at: index - static
-            ] ifFalse: [nil]
+            index - static <= self length ifTrue: [self entries at: index - static] ifFalse: [nil]
           ]
       ]
 
@@ -204,46 +254,32 @@ sealed typed Value subclass: HPACKTable
   /// - `name` (Binary) — the header name (`String` is canonicalized).
   /// - `value` (Binary | Nil) — the header value, nil for name-only entries.
   lookupByHeader: name :: Binary value: value :: Binary | Nil -> Tuple | Symbol =>
-    self lookupBytes: (HPACKTypes canon: name) value: (value isNil ifTrue: [
-      nil
-    ] ifFalse: [HPACKTypes canon: value])
+    self
+      lookupBytes: (HPACKTypes canon: name)
+      value: (value isNil ifTrue: [nil] ifFalse: [HPACKTypes canon: value])
 
   /// `lookupByHeader:value:` for bytes already canonicalized to `Binary`.
   lookupBytes: key :: Binary value: cval :: Binary | Nil -> Tuple | Symbol =>
     index := HPACKTable staticIndex at: 2
-    full := cval isNil ifTrue: [
-      nil
-    ] ifFalse: [index at: {key, cval} ifAbsent: [nil]]
+    full := cval isNil ifTrue: [nil] ifFalse: [index at: {key, cval} ifAbsent: [nil]]
     full isNil
-      ifTrue: [
-        self
-          dynamicLookup: key
-          value: cval
-          static: (index at: key ifAbsent: [nil])
-      ]
+      ifTrue: [self dynamicLookup: key value: cval static: (index at: key ifAbsent: [nil])]
       ifFalse: [{#full, full}]
 
   /// The lookup past a static full match: a dynamic full match, then the
   /// static name match `static` (or nil), then a dynamic name match.
-  dynamicLookup: key :: Binary value: cval :: Binary | Nil static: static :: Integer | Nil -> Tuple | Symbol =>
+  dynamicLookup: key :: Binary
+    value: cval :: Binary | Nil
+    static: static :: Integer | Nil -> Tuple | Symbol =>
     start := HPACKTable dynamicTableStart
     dyn := cval isNil
       ifTrue: [nil]
-      ifFalse: [
-        self
-          dynamicFull: self entries
-          key: key
-          value: cval
-          index: start
-      ]
+      ifFalse: [self dynamicFull: self entries key: key value: cval index: start]
     dyn isNil
       ifTrue: [
         static isNil
           ifTrue: [
-            (self
-              dynamicName: self entries
-              key: key
-              index: start) match: [
+            (self dynamicName: self entries key: key index: start) match: [
               nil -> #not_found;
               i -> {#name, i}
             ]
@@ -253,25 +289,21 @@ sealed typed Value subclass: HPACKTable
       ifFalse: [{#full, dyn}]
 
   /// Scan newest-first entries for a full match: the index or nil.
-  dynamicFull: entries :: List key: key :: Binary value: value :: Binary index: i :: Integer -> Integer | Nil =>
+  dynamicFull: entries :: List
+    key: key :: Binary
+    value: value :: Binary
+    index: i :: Integer -> Integer | Nil =>
     entries isEmpty
       ifTrue: [nil]
       ifFalse: [
         entries first match: [
-          {n, v} when: [n =:= key] -> v =:= value
+          {
+            n,
+            v
+          } when: [n =:= key] -> v =:= value
             ifTrue: [i]
-            ifFalse: [
-              self
-                dynamicFull: entries rest
-                key: key
-                value: value
-                index: i + 1
-            ];
-          _ -> self
-            dynamicFull: entries rest
-            key: key
-            value: value
-            index: i + 1
+            ifFalse: [self dynamicFull: entries rest key: key value: value index: i + 1];
+          _ -> self dynamicFull: entries rest key: key value: value index: i + 1
         ]
       ]
 
@@ -282,10 +314,7 @@ sealed typed Value subclass: HPACKTable
       ifFalse: [
         entries first match: [
           {n, _} when: [n =:= key] -> i;
-          _ -> self
-            dynamicName: entries rest
-            key: key
-            index: i + 1
+          _ -> self dynamicName: entries rest key: key index: i + 1
         ]
       ]
 
@@ -303,7 +332,8 @@ sealed typed Value subclass: HPACKTable
       pending := current < newMax ifTrue: [current] ifFalse: [newMax]
     ]
     t := self evictToSize: newMax
-    ((t withMaxTableSize: newMax) withProtocolMaxTableSize: newMax) withPendingMinimumResize: pending
+    ((t withMaxTableSize: newMax) withProtocolMaxTableSize: newMax)
+      withPendingMinimumResize: pending
 
   /// Change only the current maximum size (hpax `dynamic_resize/2`): the
   /// decoder side of a signalled size update.
@@ -319,9 +349,10 @@ sealed typed Value subclass: HPACKTable
   popPendingResizes -> Tuple =>
     self.pendingMinimumResize match: [
       nil -> {self, #()};
-      minimum -> {(self withPendingMinimumResize: nil), (minimum < self.maxTableSize ifTrue: [
-        #(minimum, self.maxTableSize)
-      ] ifFalse: [#(minimum)])}
+      minimum -> {
+        (self withPendingMinimumResize: nil),
+        (minimum < self.maxTableSize ifTrue: [#(minimum, self.maxTableSize)] ifFalse: [#(minimum)])
+      }
     ]
 
   /// Evict oldest entries until the size fits `target` (hpax
@@ -333,14 +364,11 @@ sealed typed Value subclass: HPACKTable
     self.size <= target
       ifTrue: [self]
       ifFalse: [
-        {keptReversed, newSize} := self
-          dropOldest: self.entries reversed
-          size: self.size
-          target: target
-        self
-          withEntries: keptReversed reversed
-          size: newSize
-          length: keptReversed size
+        {
+          keptReversed,
+          newSize
+        } := self dropOldest: self.entries reversed size: self.size target: target
+        self withEntries: keptReversed reversed size: newSize length: keptReversed size
       ]
 
   /// Drop oldest-first entries (reversed, oldest head) until the size fits.
@@ -353,9 +381,6 @@ sealed typed Value subclass: HPACKTable
           ifTrue: [{#(), 0}]
           ifFalse: [
             {name, value} := rev first
-            self
-              dropOldest: rev rest
-              size: s - (name size + value size + 32)
-              target: t
+            self dropOldest: rev rest size: s - (name size + value size + 32) target: t
           ]
       ]

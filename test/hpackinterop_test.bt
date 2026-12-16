@@ -26,77 +26,50 @@ TestCase subclass: HPACKInteropTest
   /// on a fresh table with the same reason hpax gives.
   testInteropErrors =>
     count := 0
-    self fixtureLines
-      do: [:line |
-        w := line words
-        (w isEmpty)
-          ifFalse: [
-            ((w at: 1) equals: "ERROR")
-              ifTrue: [
-                table := HPACK newTable: (w at: 2) asInteger
-                self assert: (HPACK decode: (self hexBytes: (w at: 3)) table: table) equals: {#error, (self reasonFrom: w)}
-                count := count + 1
-              ]
-          ]
+    self fixtureLines do: [:line |
+      w := line words
+      (w isEmpty) ifFalse: [
+        ((w at: 1) equals: "ERROR") ifTrue: [
+          table := HPACK newTable: (w at: 2) asInteger
+          self
+            assert: (HPACK decode: (self hexBytes: (w at: 3)) table: table)
+            equals: {#error, (self reasonFrom: w)}
+          count := count + 1
+        ]
       ]
+    ]
     self assert: count equals: 11
 
-  fixtureLines -> List =>
-    (File readAll: "test/fixtures/hpax_vectors.txt") unwrap lines
+  fixtureLines -> List => (File readAll: "test/fixtures/hpax_vectors.txt") unwrap lines
 
   runVectors: lines enc: enc dec: dec count: n =>
     lines isEmpty ifTrue: [^n]
-    (((lines first) words) isEmpty)
-      ifTrue: [
-        ^self
-          runVectors: lines rest
-          enc: enc
-          dec: dec
-          count: n
-      ]
+    (((lines first) words) isEmpty) ifTrue: [
+      ^self runVectors: lines rest enc: enc dec: dec count: n
+    ]
     head := (lines first) words
-    ((head at: 1) equals: "HPAX-VECTORS")
-      ifTrue: [
-        ^self
-          runVectors: lines rest
-          enc: enc
-          dec: dec
-          count: n
-      ]
-    ((head at: 1) equals: "TABLE")
-      ifTrue: [
-        ^self
-          runVectors: lines rest
-          enc: (self tableFor: (head at: 3) max: (head at: 2) asInteger)
-          dec: (self tableFor: (head at: 3) max: (head at: 2) asInteger)
-          count: n
-      ]
-    ((head at: 1) equals: "RESIZE")
-      ifTrue: [
-        max := (head at: 2) asInteger
-        ^self
-          runVectors: lines rest
-          enc: (HPACK resize: enc newMax: max)
-          dec: (HPACK resize: dec newMax: max)
-          count: n
-      ]
-    ((head at: 1) equals: "ERROR")
-      ifTrue: [
-        ^self
-          runVectors: lines rest
-          enc: enc
-          dec: dec
-          count: n
-      ]
-    ((head at: 1) equals: "BLOCK")
-      ifTrue: [
-        ^self
-          runBlock: lines rest
-          count: ((head at: 2) asInteger)
-          enc: enc
-          dec: dec
-          count: n
-      ]
+    ((head at: 1) equals: "HPAX-VECTORS") ifTrue: [
+      ^self runVectors: lines rest enc: enc dec: dec count: n
+    ]
+    ((head at: 1) equals: "TABLE") ifTrue: [
+      ^self
+        runVectors: lines rest
+        enc: (self tableFor: (head at: 3) max: (head at: 2) asInteger)
+        dec: (self tableFor: (head at: 3) max: (head at: 2) asInteger)
+        count: n
+    ]
+    ((head at: 1) equals: "RESIZE") ifTrue: [
+      max := (head at: 2) asInteger
+      ^self
+        runVectors: lines rest
+        enc: (HPACK resize: enc newMax: max)
+        dec: (HPACK resize: dec newMax: max)
+        count: n
+    ]
+    ((head at: 1) equals: "ERROR") ifTrue: [^self runVectors: lines rest enc: enc dec: dec count: n]
+    ((head at: 1) equals: "BLOCK") ifTrue: [
+      ^self runBlock: lines rest count: ((head at: 2) asInteger) enc: enc dec: dec count: n
+    ]
     self error: "bad fixture line"
 
   tableFor: w max: max :: Integer -> HPACKTable =>
@@ -121,10 +94,7 @@ TestCase subclass: HPACKInteropTest
     self error: "bad fixture error reason"
 
   runBlock: lines count: k enc: enc dec: dec count: n =>
-    {headers, rest} := self
-      readHeaders: lines
-      count: k
-      into: #()
+    {headers, rest} := self readHeaders: lines count: k into: #()
     expected := self hexBytes: (((rest first) words) at: 2)
     size := ((((rest rest) first) words) at: 2) asInteger
     tail := rest rest rest
@@ -134,20 +104,13 @@ TestCase subclass: HPACKInteropTest
     self assertHeaders: decoded equals: (self plainHeaders: headers)
     self assert: enc2 size equals: size
     self assert: dec2 size equals: size
-    self
-      runVectors: tail
-      enc: enc2
-      dec: dec2
-      count: n + 1
+    self runVectors: tail enc: enc2 dec: dec2 count: n + 1
 
   readHeaders: lines count: k into: acc =>
     k =:= 0 ifTrue: [^{acc reversed, lines}]
     h := (lines first) words
     header := {(self actionFor: (h at: 1)), (self hexBytes: (h at: 2)), (self hexBytes: (h at: 3))}
-    self
-      readHeaders: lines rest
-      count: k - 1
-      into: (acc addFirst: header)
+    self readHeaders: lines rest count: k - 1 into: (acc addFirst: header)
 
   actionFor: w -> Symbol =>
     (w equals: "store") ifTrue: [^#store]
@@ -162,14 +125,13 @@ TestCase subclass: HPACKInteropTest
 
   /// Assert two header lists hold the same bytes (see HPACKTest).
   assertHeaders: actual equals: expected -> Nil =>
-    self assert: (actual collect: [:h |
-      self flatPair: h
-    ]) equals: (expected collect: [:h | self flatPair: h])
+    self
+      assert: (actual collect: [:h | self flatPair: h])
+      equals: (expected collect: [:h | self flatPair: h])
 
   flatPair: h -> Tuple =>
-    (h at: 2) isNil ifTrue: [
-      ^{(h at: 1) toBytes, nil}
-    ] ifFalse: [^{(h at: 1) toBytes, (h at: 2) toBytes}]
+    (h at: 2) isNil
+      ifTrue: [^{(h at: 1) toBytes, nil}]
+      ifFalse: [^{(h at: 1) toBytes, (h at: 2) toBytes}]
 
-  plainHeaders: headers -> List =>
-    headers collect: [:h | {(h at: 2), (h at: 3)}]
+  plainHeaders: headers -> List => headers collect: [:h | {(h at: 2), (h at: 3)}]
