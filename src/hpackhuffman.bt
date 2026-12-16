@@ -303,9 +303,8 @@ sealed typed Object subclass: HPACKHuffman
   /// A dead nibble transition also answers `invalidEncoding`, so mid-input
   /// behavior coincides with hpax too.
   class buildTables -> Tuple =>
-    (self minCodeLength: self entries min: 30) < 5 ifTrue: [
-      self error: "Huffman table needs every code >= 5 bits for the nibble DFA"
-    ]
+    (self minCodeLength: self entries min: 30) < 5
+      ifTrue: [self error: "Huffman table needs every code >= 5 bits for the nibble DFA"]
     enc := Dictionary new
     byte := 0
     bits := 0
@@ -344,20 +343,24 @@ sealed typed Object subclass: HPACKHuffman
     {byte, bits, count} := entries first
     rest := entries rest
     byte < 256 ifFalse: [^self trieEntries: rest nodes: nodes next: next]
-    {
-      nodes2,
-      next2
-    } := self trieInsert: nodes id: 0 bits: bits count: count value: byte depth: 0 next: next
+    {nodes2, next2} := self
+      trieInsert: nodes
+      id: 0
+      bits: bits
+      count: count
+      value: byte
+      depth: 0
+      next: next
     self trieEntries: rest nodes: nodes2 next: next2
 
   /// Insert one code: `{nodes, nextId}`.
   class trieInsert: nodes :: Dictionary
-    id: id :: Integer
-    bits: bits :: Integer
-    count: count :: Integer
-    value: value :: Integer
-    depth: depth :: Integer
-    next: next :: Integer -> Tuple =>
+      id: id :: Integer
+      bits: bits :: Integer
+      count: count :: Integer
+      value: value :: Integer
+      depth: depth :: Integer
+      next: next :: Integer -> Tuple =>
     {zero, one, leaf, nodeDepth} := nodes at: id
     count =:= 0 ifTrue: [^{nodes at: id put: {zero, one, value, nodeDepth}, next}]
     top := (bits bitShift: (1 - count)) bitAnd: 1
@@ -387,9 +390,9 @@ sealed typed Object subclass: HPACKHuffman
 
   /// Freeze trie nodes `id..count - 1` into DFA states, newest-first.
   class freezeStates: nodes :: Dictionary
-    id: id :: Integer
-    count: count :: Integer
-    into: acc :: List -> List =>
+      id: id :: Integer
+      count: count :: Integer
+      into: acc :: List -> List =>
     id >= count ifTrue: [^acc reversed]
     {_, _, _, depth} := nodes at: id
     self
@@ -426,10 +429,10 @@ sealed typed Object subclass: HPACKHuffman
 
   /// One DFA transition step: `{emit, next}`.
   class dfaWalk: nodes :: Dictionary
-    node: n :: Integer
-    nibble: q :: Integer
-    bitsLeft: k :: Integer
-    emit: emit :: Object -> Tuple =>
+      node: n :: Integer
+      nibble: q :: Integer
+      bitsLeft: k :: Integer
+      emit: emit :: Object -> Tuple =>
     k =:= 0 ifTrue: [^{emit, n}]
     {zero, one, _, _} := nodes at: n
     bit := (q bitShift: (1 - k)) bitAnd: 1
@@ -461,12 +464,9 @@ sealed typed Object subclass: HPACKHuffman
   /// all-ones path (EOS padding — the trailing bits since the last emission
   /// are exactly the path to the current state).
   class fastTables -> Tuple =>
-    {
-      codes,
-      nexts,
-      outs,
-      accept
-    } := PersistentTerm at: #hpack_huffman_fast_v1 ifAbsentPut: [self buildFast]
+    {codes, nexts, outs, accept} := PersistentTerm
+      at: #hpack_huffman_fast_v1
+      ifAbsentPut: [self buildFast]
     {codes, nexts, outs, accept}
 
   /// Build the fast tables from `tables` and the code trie (pure and
@@ -475,10 +475,10 @@ sealed typed Object subclass: HPACKHuffman
     {_, states} := self tables
     {nodes, _} := self buildTrie
     sink := states size
-    steps := (Erlang lists)
-      append: (states asList collect: [:state :: Tuple |
-        (state at: 2) asList collect: [:tr :: Tuple | self step: tr sink: sink]
-      ])
+    steps := (Erlang lists) append: (states asList collect: [:state :: Tuple |
+      (state at: 2) asList collect: [:tr :: Tuple | self step: tr sink: sink]
+    ]
+    )
     sinkRow := (1 to: 16) collect: [:_i :: Integer | {sink, <<>>}]
     flat := steps ++ sinkRow
     ones := self onesPath: nodes id: 0 left: 7 into: #(0)
@@ -505,13 +505,14 @@ sealed typed Object subclass: HPACKHuffman
     next isNil ifTrue: [{sink, <<>>}] ifFalse: [{next, self emitted: emit}]
 
   /// A nibble's emitted byte as a binary (empty when none).
-  class emitted: emit :: Integer | Nil -> Binary => emit isNil ifTrue: [<<>>] ifFalse: [<<emit:8>>]
+  class emitted: emit :: Integer | Nil -> Binary =>
+    emit isNil ifTrue: [<<>>] ifFalse: [<<emit:8>>]
 
   /// The trie ids along the all-ones path below `id`, `left` bits deep.
   class onesPath: nodes :: Dictionary
-    id: id :: Integer
-    left: left :: Integer
-    into: acc :: List -> List =>
+      id: id :: Integer
+      left: left :: Integer
+      into: acc :: List -> List =>
     left =:= 0 ifTrue: [^acc]
     {_, child, _, _} := nodes at: id
     child isNil ifTrue: [^acc]
@@ -530,7 +531,8 @@ sealed typed Object subclass: HPACKHuffman
   /// (HPACKHuffman encode: (HPACKTypes canon: "www.example.com")) size
   /// // => 12 (RFC 7541 §C.4.1)
   /// ```
-  class encode: bytes :: Binary -> Binary => self encodeBytes: (HPACKTypes canon: bytes)
+  class encode: bytes :: Binary -> Binary =>
+    self encodeBytes: (HPACKTypes canon: bytes)
 
   /// `encode:` for bytes already canonicalized to `Binary`.
   class encodeBytes: bin :: Binary -> Binary =>
@@ -544,29 +546,22 @@ sealed typed Object subclass: HPACKHuffman
   /// Append each byte's code to `acc`, four bytes per step where it can
   /// (one bitstring append and one call for four codes).
   class encodeBits: bin :: Binary
-    codes: codes :: Tuple
-    acc: acc :: Bitstring | Binary -> Bitstring | Binary =>
+      codes: codes :: Tuple
+      acc: acc :: Bitstring | Binary -> Bitstring | Binary =>
     bin match: [
-      <<
-        b1:8,
-        b2:8,
-        b3:8,
-        b4:8,
-        rest/binary
-      >> -> self
-        encodeBits: rest
-        codes: codes
-        acc: <<
-          acc/bitstring,
-          (codes at: b1 + 1)/bitstring,
-          (codes at: b2 + 1)/bitstring,
-          (codes at: b3 + 1)/bitstring,
-          (codes at: b4 + 1)/bitstring
-        >>;
-      <<
-        b:8,
-        rest/binary
-      >> -> self encodeBits: rest codes: codes acc: <<acc/bitstring, (codes at: b + 1)/bitstring>>;
+      <<b1:8, b2:8, b3:8, b4:8, rest/binary>> ->
+        self
+          encodeBits: rest
+          codes: codes
+          acc: <<
+            acc/bitstring,
+            (codes at: b1 + 1)/bitstring,
+            (codes at: b2 + 1)/bitstring,
+            (codes at: b3 + 1)/bitstring,
+            (codes at: b4 + 1)/bitstring
+          >>;
+      <<b:8, rest/binary>> ->
+        self encodeBits: rest codes: codes acc: <<acc/bitstring, (codes at: b + 1)/bitstring>>;
       _ -> acc
     ]
 
@@ -587,7 +582,8 @@ sealed typed Object subclass: HPACKHuffman
   /// HPACKHuffman decode: (HPACKHuffman encode: (HPACKTypes canon: "hi"))
   /// // => {#ok, "hi"} (the plain bytes print as a quoted string)
   /// ```
-  class decode: bytes :: Binary -> Tuple => self decodeBytes: (HPACKTypes canon: bytes)
+  class decode: bytes :: Binary -> Tuple =>
+    self decodeBytes: (HPACKTypes canon: bytes)
 
   /// `decode:` for bytes already canonicalized to `Binary`.
   class decodeBytes: bin :: Binary -> Tuple =>
@@ -600,30 +596,28 @@ sealed typed Object subclass: HPACKHuffman
   /// two nibbles, `nexts at: (s * 16) + hi + 1`, is spelled inline because
   /// an arm is one expression (a helper call per nibble measured slower).
   class decodeBits: bin :: Binary
-    nexts: nexts :: Tuple
-    outs: outs :: Tuple
-    accept: accept :: Tuple
-    state: s :: Integer
-    acc: acc :: Binary -> Tuple =>
+      nexts: nexts :: Tuple
+      outs: outs :: Tuple
+      accept: accept :: Tuple
+      state: s :: Integer
+      acc: acc :: Binary -> Tuple =>
     bin match: [
-      <<
-        hi:4,
-        lo:4,
-        rest/binary
-      >> -> self
-        decodeBits: rest
-        nexts: nexts
-        outs: outs
-        accept: accept
-        state: (nexts at: ((nexts at: (s * 16) + hi + 1) * 16) + lo + 1)
-        acc: <<
-          acc/binary,
-          (outs at: (s * 16) + hi + 1)/binary,
-          (outs at: ((nexts at: (s * 16) + hi + 1) * 16) + lo + 1)/binary
-        >>;
+      <<hi:4, lo:4, rest/binary>> ->
+        self
+          decodeBits: rest
+          nexts: nexts
+          outs: outs
+          accept: accept
+          state: (nexts at: ((nexts at: (s * 16) + hi + 1) * 16) + lo + 1)
+          acc: <<
+            acc/binary,
+            (outs at: (s * 16) + hi + 1)/binary,
+            (outs at: ((nexts at: (s * 16) + hi + 1) * 16) + lo + 1)/binary
+          >>;
       _ -> (accept at: s + 1) ifTrue: [{#ok, acc}] ifFalse: [self invalidEncoding]
     ]
 
   /// The invalid-encoding error (hpax's `{:protocol_error,
   /// :invalid_huffman_encoding}`).
-  class invalidEncoding -> Tuple => {#error, {#protocol_error, #invalid_huffman_encoding}}
+  class invalidEncoding -> Tuple =>
+    {#error, {#protocol_error, #invalid_huffman_encoding}}

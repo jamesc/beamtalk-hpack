@@ -40,17 +40,16 @@ TestCase subclass: HPACKInteropTest
     ]
     self assert: count equals: 11
 
-  fixtureLines -> List => (File readAll: "test/fixtures/hpax_vectors.txt") unwrap lines
+  fixtureLines -> List =>
+    (File readAll: "test/fixtures/hpax_vectors.txt") unwrap lines
 
   runVectors: lines enc: enc dec: dec count: n =>
     lines isEmpty ifTrue: [^n]
-    (((lines first) words) isEmpty) ifTrue: [
-      ^self runVectors: lines rest enc: enc dec: dec count: n
-    ]
+    (((lines first) words) isEmpty)
+      ifTrue: [^self runVectors: lines rest enc: enc dec: dec count: n]
     head := (lines first) words
-    ((head at: 1) equals: "HPAX-VECTORS") ifTrue: [
-      ^self runVectors: lines rest enc: enc dec: dec count: n
-    ]
+    ((head at: 1) equals: "HPAX-VECTORS")
+      ifTrue: [^self runVectors: lines rest enc: enc dec: dec count: n]
     ((head at: 1) equals: "TABLE") ifTrue: [
       ^self
         runVectors: lines rest
@@ -134,4 +133,5 @@ TestCase subclass: HPACKInteropTest
       ifTrue: [^{(h at: 1) toBytes, nil}]
       ifFalse: [^{(h at: 1) toBytes, (h at: 2) toBytes}]
 
-  plainHeaders: headers -> List => headers collect: [:h | {(h at: 2), (h at: 3)}]
+  plainHeaders: headers -> List =>
+    headers collect: [:h | {(h at: 2), (h at: 3)}]

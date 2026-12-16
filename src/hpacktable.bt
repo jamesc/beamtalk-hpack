@@ -136,10 +136,9 @@ sealed typed Value subclass: HPACKTable
   /// its first (lowest) index. Header lookups are then one or two map reads
   /// instead of a scan over 61 entries.
   class staticIndex -> Tuple =>
-    {
-      entries,
-      index
-    } := PersistentTerm at: #hpack_static_index_v1 ifAbsentPut: [self buildStaticIndex]
+    {entries, index} := PersistentTerm
+      at: #hpack_static_index_v1
+      ifAbsentPut: [self buildStaticIndex]
     {entries, index}
 
   /// Canonicalize and index the static table (pure and deterministic).
@@ -269,8 +268,8 @@ sealed typed Value subclass: HPACKTable
   /// The lookup past a static full match: a dynamic full match, then the
   /// static name match `static` (or nil), then a dynamic name match.
   dynamicLookup: key :: Binary
-    value: cval :: Binary | Nil
-    static: static :: Integer | Nil -> Tuple | Symbol =>
+      value: cval :: Binary | Nil
+      static: static :: Integer | Nil -> Tuple | Symbol =>
     start := HPACKTable dynamicTableStart
     dyn := cval isNil
       ifTrue: [nil]
@@ -290,19 +289,17 @@ sealed typed Value subclass: HPACKTable
 
   /// Scan newest-first entries for a full match: the index or nil.
   dynamicFull: entries :: List
-    key: key :: Binary
-    value: value :: Binary
-    index: i :: Integer -> Integer | Nil =>
+      key: key :: Binary
+      value: value :: Binary
+      index: i :: Integer -> Integer | Nil =>
     entries isEmpty
       ifTrue: [nil]
       ifFalse: [
         entries first match: [
-          {
-            n,
-            v
-          } when: [n =:= key] -> v =:= value
-            ifTrue: [i]
-            ifFalse: [self dynamicFull: entries rest key: key value: value index: i + 1];
+          {n, v} when: [n =:= key] ->
+            v =:= value
+              ifTrue: [i]
+              ifFalse: [self dynamicFull: entries rest key: key value: value index: i + 1];
           _ -> self dynamicFull: entries rest key: key value: value index: i + 1
         ]
       ]
@@ -328,9 +325,8 @@ sealed typed Value subclass: HPACKTable
   /// - `newMax` (Integer) — the new protocol maximum size in bytes.
   resize: newMax :: Integer -> HPACKTable =>
     pending := newMax
-    self pendingMinimumResize ifNotNil: [:current |
-      pending := current < newMax ifTrue: [current] ifFalse: [newMax]
-    ]
+    self pendingMinimumResize
+      ifNotNil: [:current | pending := current < newMax ifTrue: [current] ifFalse: [newMax]]
     t := self evictToSize: newMax
     ((t withMaxTableSize: newMax) withProtocolMaxTableSize: newMax)
       withPendingMinimumResize: pending
@@ -349,10 +345,12 @@ sealed typed Value subclass: HPACKTable
   popPendingResizes -> Tuple =>
     self.pendingMinimumResize match: [
       nil -> {self, #()};
-      minimum -> {
-        (self withPendingMinimumResize: nil),
-        (minimum < self.maxTableSize ifTrue: [#(minimum, self.maxTableSize)] ifFalse: [#(minimum)])
-      }
+      minimum ->
+        {
+          (self withPendingMinimumResize: nil),
+          (minimum < self.maxTableSize ifTrue: [#(minimum, self.maxTableSize)] ifFalse: [#(minimum)]
+          )
+        }
     ]
 
   /// Evict oldest entries until the size fits `target` (hpax
@@ -364,10 +362,10 @@ sealed typed Value subclass: HPACKTable
     self.size <= target
       ifTrue: [self]
       ifFalse: [
-        {
-          keptReversed,
-          newSize
-        } := self dropOldest: self.entries reversed size: self.size target: target
+        {keptReversed, newSize} := self
+          dropOldest: self.entries reversed
+          size: self.size
+          target: target
         self withEntries: keptReversed reversed size: newSize length: keptReversed size
       ]
 

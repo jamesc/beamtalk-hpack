@@ -15,16 +15,21 @@ TestCase subclass: HPACKHuffmanTest
       equals: #(241, 227, 194, 229, 242, 58, 107, 160, 171, 144, 244, 255)
     self
       assert: (HPACKHuffman
-        decode: (Binary fromBytes: #(241, 227, 194, 229, 242, 58, 107, 160, 171, 144, 244, 255)))
+        decode: (Binary fromBytes: #(241, 227, 194, 229, 242, 58, 107, 160, 171, 144, 244, 255))
+      )
       equals: {#ok, (self bin: "www.example.com")}
     // RFC 7541 §C.4.2: the Huffman bytes of "no-cache".
-    self assert: (HPACKHuffman encode: "no-cache") toBytes equals: #(168, 235, 16, 100, 156, 191)
+    self
+      assert: (HPACKHuffman encode: "no-cache") toBytes
+      equals: #(168, 235, 16, 100, 156, 191)
     self
       assert: (HPACKHuffman decode: (Binary fromBytes: #(168, 235, 16, 100, 156, 191)))
       equals: {#ok, (self bin: "no-cache")}
 
   testEmpty =>
-    self assert: (HPACKHuffman encode: (Binary fromBytes: #())) equals: (Binary fromBytes: #())
+    self
+      assert: (HPACKHuffman encode: (Binary fromBytes: #()))
+      equals: (Binary fromBytes: #())
     self
       assert: (HPACKHuffman decode: (Binary fromBytes: #()))
       equals: {#ok, (Binary fromBytes: #())}
