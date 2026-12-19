@@ -130,7 +130,7 @@ TestCase subclass: HPACKContextTest
   // === Properties (as HPACKTest, through the actors) ===
   testRoundTrip =>
     self
-      forAll: (Gen listOf: HPACKGen headerBlock maxSize: 10)
+      forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 10)
       check: [:blocks |
         enc := HPACKContext maxSize: 500
         dec := HPACKContext maxSize: 500
@@ -144,7 +144,10 @@ TestCase subclass: HPACKContextTest
 
   testSingleActionRoundTrip =>
     self
-      forAll: (Gen listOf: (Gen tuple: {HPACKGen action, HPACKGen headers}) maxSize: 10)
+      forAll: (Arbitrary
+        listOf: (Arbitrary tuple: {HPACKArbitrary action, HPACKArbitrary headers})
+        maxSize: 10
+      )
       check: [:rounds |
         enc := HPACKContext maxSize: 500 huffman: #always
         dec := HPACKContext maxSize: 500
@@ -160,7 +163,7 @@ TestCase subclass: HPACKContextTest
   testMatchesFunctionalApi =>
     // The actor answers exactly the bytes the functional API does.
     self
-      forAll: (Gen listOf: HPACKGen step maxSize: 20)
+      forAll: (Arbitrary listOf: HPACKArbitrary step maxSize: 20)
       check: [:steps |
         ctx := HPACKContext maxSize: 500
         t := HPACK newTable: 500

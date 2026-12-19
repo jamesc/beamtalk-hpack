@@ -142,7 +142,7 @@ TestCase subclass: HPACKTableTest
     // fresh table. Names are lowercase letters, 8+ long, so they never
     // collide with a static full entry.
     self
-      forAll: (Gen tuple: {HPACKGen lowercaseName, HPACKGen headerValue})
+      forAll: (Arbitrary tuple: {HPACKArbitrary lowercaseName, HPACKArbitrary headerValue})
       check: [:case |
         {name, value} := case
         t := (HPACKTable new: 10000 huffman: #never) add: name value: value

@@ -72,7 +72,7 @@ TestCase subclass: HPACKHuffmanTest
 
   testCircular =>
     self
-      forAll: (Gen binaryMaxSize: 64)
+      forAll: (Arbitrary binaryMaxSize: 64)
       check: [:bytes |
         encoded := HPACKHuffman encode: bytes
         self assert: (HPACKHuffman decode: encoded) equals: {#ok, bytes}

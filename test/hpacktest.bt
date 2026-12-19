@@ -5,7 +5,7 @@
 /// end.
 ///
 /// hpax's StreamData properties become `forAll:check:` properties over the
-/// generators in `HPACKGen` (ADR 0163). The two
+/// generators in `HPACKArbitrary` (ADR 0163). The two
 /// joedevivo/hpack interop properties have no Beamtalk counterpart — that
 /// library is not a dependency — so cross-implementation agreement rests on
 /// the RFC vectors below and the hpax-differential fixture
@@ -493,7 +493,7 @@ TestCase subclass: HPACKTest
 
   testDecodeRejectsMidBlockResize =>
     self
-      forAll: HPACKGen storeBlock
+      forAll: HPACKArbitrary storeBlock
       check: [:headers |
         enc := HPACK newTable: 20000
         dec := HPACK newTable: 20000
@@ -504,7 +504,7 @@ TestCase subclass: HPACKTest
 
   testDecodeRejectsOversizeResize =>
     self
-      forAll: HPACKGen storeBlock
+      forAll: HPACKArbitrary storeBlock
       check: [:headers |
         enc := HPACK newTable: 29
         dec := HPACK newTable: 29
@@ -532,7 +532,10 @@ TestCase subclass: HPACKTest
   // === Properties (hpax's StreamData properties) ===
   testSingleActionCircular =>
     self
-      forAll: (Gen listOf: (Gen tuple: {HPACKGen action, HPACKGen headers}) maxSize: 10)
+      forAll: (Arbitrary
+        listOf: (Arbitrary tuple: {HPACKArbitrary action, HPACKArbitrary headers})
+        maxSize: 10
+      )
       check: [:rounds |
         enc := HPACK newTable: 500 huffman: #always
         dec := HPACK newTable: 500
@@ -542,11 +545,12 @@ TestCase subclass: HPACKTest
           {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
           self assertHeaders: decoded equals: headers
         ]
+        self assert: dec entries equals: enc entries
       ]
 
   testEncodeDecodeCircular =>
     self
-      forAll: (Gen listOf: HPACKGen headerBlock maxSize: 10)
+      forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 10)
       check: [:blocks |
         enc := HPACK newTable: 500 huffman: #always
         dec := HPACK newTable: 500
@@ -555,13 +559,14 @@ TestCase subclass: HPACKTest
           {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
           self assertHeaders: decoded equals: (self plainHeaders: headers)
         ]
+        self assert: dec entries equals: enc entries
       ]
 
   testTablesStayInStep =>
     // After any header block, with resizes between blocks, the encoder's
     // and the decoder's tables hold the same entries within the same bounds.
     self
-      forAll: (Gen listOf: HPACKGen step maxSize: 20)
+      forAll: (Arbitrary listOf: HPACKArbitrary step maxSize: 20)
       check: [:steps |
         enc := HPACK newTable: 500
         dec := HPACK newTable: 500

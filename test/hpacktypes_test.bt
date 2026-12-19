@@ -121,10 +121,10 @@ TestCase subclass: HPACKTypesTest
   // === Properties (hpax's StreamData properties) ===
   testIntegersCircular =>
     self
-      forAll: (Gen tuple: {
-        Gen integerFrom: 0 to: 4294967295,
-        Gen integerFrom: 1 to: 8,
-        Gen binaryMaxSize: 7
+      forAll: (Arbitrary tuple: {
+        Arbitrary integerFrom: 0 to: 4294967295,
+        Arbitrary integerFrom: 1 to: 8,
+        Arbitrary binaryMaxSize: 7
       }
       )
       check: [:case |
@@ -136,7 +136,12 @@ TestCase subclass: HPACKTypesTest
 
   testStringsCircular =>
     self
-      forAll: (Gen tuple: {Gen binaryMaxSize: 32, Gen binaryMaxSize: 7, Gen boolean})
+      forAll: (Arbitrary tuple: {
+        Arbitrary binaryMaxSize: 32,
+        Arbitrary binaryMaxSize: 7,
+        Arbitrary boolean
+      }
+      )
       check: [:case |
         {string, cruft, huffman} := case
         wire := Binary fromIolist: #((HPACKTypes encodeBinary: string huffman: huffman), cruft)
