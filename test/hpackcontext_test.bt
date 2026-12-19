@@ -3,7 +3,7 @@
 
 /// `HPACKContext`: the actor facade answers the same bytes and headers as
 /// the functional `HPACK` API, keeps its table between calls, and signals
-/// resizes. Seeded loops mirror `HPACKTest`'s round trips through two
+/// resizes. Properties mirror `HPACKTest`'s round trips through two
 /// actors (one per direction).
 TestCase subclass: HPACKContextTest
 
@@ -127,62 +127,63 @@ TestCase subclass: HPACKContextTest
     enc resize: 100
     self assert: (dec decode: (enc encode: #({#store, "a", "A"}))) isError
 
-  // === Seeded loops (as HPACKTest, through the actors) ===
-  testRoundTripSeeded =>
-    self seedRandom: 40800601
-    enc := HPACKContext maxSize: 500
-    dec := HPACKContext maxSize: 500
-    100 timesRepeat: [
-      headers := self randomActionHeaders: (Random nextInteger: 4) - 1
-      result := dec decode: (enc encode: headers)
-      self assertHeaders: result unwrap equals: (self plainHeaders: headers)
-    ]
-    self assert: dec table size equals: enc table size
-    self assert: dec table length equals: enc table length
-
-  testSingleActionRoundTripSeeded =>
-    self seedRandom: 40800602
-    enc := HPACKContext maxSize: 500 huffman: #always
-    dec := HPACKContext maxSize: 500
-    100 timesRepeat: [
-      action := #(#store, #store_name, #no_store, #never_store) at: (Random nextInteger: 4)
-      headers := self randomHeaders: (Random nextInteger: 4) - 1
-      result := dec decode: (enc encode: action headers: headers)
-      self assertHeaders: result unwrap equals: headers
-    ]
-    self assert: dec table size equals: enc table size
-    self assert: dec table length equals: enc table length
-
-  testMatchesFunctionalApiSeeded =>
-    // The actor answers exactly the bytes the functional API does.
-    self seedRandom: 40800603
-    ctx := HPACKContext maxSize: 300
-    t := HPACK newTable: 300
-    50 timesRepeat: [
-      (Random nextInteger: 10) =:= 1 ifTrue: [
-        n := 50 + (Random nextInteger: 300)
-        ctx resize: n
-        t := HPACK resize: t newMax: n
+  // === Properties (as HPACKTest, through the actors) ===
+  testRoundTrip =>
+    self
+      forAll: (Gen listOf: HPACKGen headerBlock maxSize: 10)
+      check: [:blocks |
+        enc := HPACKContext maxSize: 500
+        dec := HPACKContext maxSize: 500
+        blocks do: [:headers |
+          result := dec decode: (enc encode: headers)
+          self assertHeaders: result unwrap equals: (self plainHeaders: headers)
+        ]
+        self assert: dec table size equals: enc table size
+        self assert: dec table length equals: enc table length
       ]
-      headers := self randomActionHeaders: (Random nextInteger: 4) - 1
-      // Plain assignments: a destructuring write to `t` here did not
-      // reach the next iteration, re-signalling a popped resize.
-      encoded := HPACK encode: headers table: t
-      t := encoded at: 2
-      self
-        assert: (ctx encode: headers) toBytes
-        equals: (Binary fromIolist: (encoded at: 1)) toBytes
-    ]
-    self assert: ctx table size equals: t size
-    self assert: ctx table length equals: t length
+
+  testSingleActionRoundTrip =>
+    self
+      forAll: (Gen listOf: (Gen tuple: {HPACKGen action, HPACKGen headers}) maxSize: 10)
+      check: [:rounds |
+        enc := HPACKContext maxSize: 500 huffman: #always
+        dec := HPACKContext maxSize: 500
+        rounds do: [:round |
+          {action, headers} := round
+          result := dec decode: (enc encode: action headers: headers)
+          self assertHeaders: result unwrap equals: headers
+        ]
+        self assert: dec table size equals: enc table size
+        self assert: dec table length equals: enc table length
+      ]
+
+  testMatchesFunctionalApi =>
+    // The actor answers exactly the bytes the functional API does.
+    self
+      forAll: (Gen listOf: HPACKGen step maxSize: 20)
+      check: [:steps |
+        ctx := HPACKContext maxSize: 500
+        t := HPACK newTable: 500
+        steps do: [:step |
+          {kind, arg} := step
+          kind =:= #resize
+            ifTrue: [
+              ctx resize: arg
+              t := HPACK resize: t newMax: arg
+            ]
+            ifFalse: [
+              encoded := HPACK encode: arg table: t
+              t := encoded at: 2
+              self
+                assert: (ctx encode: arg) toBytes
+                equals: (Binary fromIolist: (encoded at: 1)) toBytes
+            ]
+        ]
+        self assert: ctx table size equals: t size
+        self assert: ctx table length equals: t length
+      ]
 
   // === Helpers (as HPACKTest) ===
-
-  /// See HPACKTypesTest: one FFI line seeds process-dictionary `rand`; all
-  /// draws stay `Random nextInteger:`.
-  seedRandom: s -> Nil =>
-    (Erlang rand) seed: #exsss with: {s, s + 1000, s + 2000}
-    nil
 
   /// Assert two header lists hold the same bytes, whatever their classes
   /// (decoded output mixes `String` static hits with `Binary` literals).
@@ -195,32 +196,3 @@ TestCase subclass: HPACKContextTest
 
   plainHeaders: headers -> List =>
     headers collect: [:h | {(h at: 2), (h at: 3)}]
-
-  randomBytes: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    self randomBytes: n - 1 into: #()
-
-  randomBytes: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomBytes: n - 1 into: (acc addFirst: (Random nextInteger: 256) - 1)
-
-  randomName -> Binary =>
-    (Random nextInteger: 3) =:= 1
-      ifTrue: [HPACKTypes canon: (self staticNames at: (Random nextInteger: self staticNames size))]
-      ifFalse: [Binary fromBytes: (self randomBytes: 1 + ((Random nextInteger: 10) - 1))]
-
-  staticNames -> List => HPACKTable staticTable collect: [:e | e at: 1]
-
-  randomHeaders: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    #({self randomName, (Binary fromBytes: (self randomBytes: (Random nextInteger: 17) - 1))})
-      ++ (self randomHeaders: n - 1)
-
-  randomActionHeaders: n -> List =>
-    (self randomHeaders: n) collect: [:h |
-      {
-        #(#store, #store_name, #no_store, #never_store) at: (Random nextInteger: 4),
-        (h at: 1),
-        (h at: 2)
-      }
-    ]

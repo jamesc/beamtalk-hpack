@@ -70,27 +70,13 @@ TestCase subclass: HPACKHuffmanTest
     // State 0 is the root at depth 0.
     self assert: ((dfa at: 1) at: 1) equals: 0
 
-  testCircularSeeded =>
-    self seedRandom: 40800411
-    200 timesRepeat: [
-      bytes := Binary fromBytes: (self randomBytes: (Random nextInteger: 65) - 1)
-      encoded := HPACKHuffman encode: bytes
-      self assert: (HPACKHuffman decode: encoded) equals: {#ok, bytes}
-    ]
+  testCircular =>
+    self
+      forAll: (Gen binaryMaxSize: 64)
+      check: [:bytes |
+        encoded := HPACKHuffman encode: bytes
+        self assert: (HPACKHuffman decode: encoded) equals: {#ok, bytes}
+      ]
 
   // === Helpers ===
   bin: s -> Binary => Binary fromIolist: s
-
-  /// See HPACKTypesTest: one FFI line seeds process-dictionary `rand`; all
-  /// draws stay `Random nextInteger:`.
-  seedRandom: s -> Nil =>
-    (Erlang rand) seed: #exsss with: {s, s + 1000, s + 2000}
-    nil
-
-  randomBytes: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    self randomBytes: n - 1 into: #()
-
-  randomBytes: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomBytes: n - 1 into: (acc addFirst: (Random nextInteger: 256) - 1)

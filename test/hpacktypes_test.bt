@@ -118,42 +118,27 @@ TestCase subclass: HPACKTypesTest
     self assert: result equals: {#error, #bad_integer_encoding}
     self assert: (t1 - t0) < 100000
 
-  // === Seeded loops (hpax's StreamData properties) ===
-  testIntegersCircularSeeded =>
-    self seedRandom: 40800111
-    300 timesRepeat: [
-      value := (Random nextInteger: 4294967296) - 1
-      prefix := Random nextInteger: 8
-      cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
-      wire := (Binary fromBytes: (HPACKTypes encodeInteger: value prefix: prefix flags: 0))
-        concat: cruft
-      self assert: (HPACKTypes decodeInteger: wire prefix: prefix) equals: {#ok, value, cruft}
-    ]
+  // === Properties (hpax's StreamData properties) ===
+  testIntegersCircular =>
+    self
+      forAll: (Gen tuple: {
+        Gen integerFrom: 0 to: 4294967295,
+        Gen integerFrom: 1 to: 8,
+        Gen binaryMaxSize: 7
+      }
+      )
+      check: [:case |
+        {value, prefix, cruft} := case
+        wire := (Binary fromBytes: (HPACKTypes encodeInteger: value prefix: prefix flags: 0))
+          concat: cruft
+        self assert: (HPACKTypes decodeInteger: wire prefix: prefix) equals: {#ok, value, cruft}
+      ]
 
-  testStringsCircularSeeded =>
-    self seedRandom: 40800112
-    200 timesRepeat: [
-      string := Binary fromBytes: (self randomBytes: (Random nextInteger: 33) - 1)
-      cruft := Binary fromBytes: (self randomBytes: (Random nextInteger: 8) - 1)
-      huffman := (Random nextInteger: 2) =:= 1
-      wire := Binary fromIolist: #((HPACKTypes encodeBinary: string huffman: huffman), cruft)
-      self assert: (HPACKTypes decodeBinary: wire) equals: {#ok, string, cruft}
-    ]
-
-  // === Helpers ===
-
-  /// Seed the process generator behind class-side `Random`. `Random`
-  /// exposes no seeder itself, so this one FFI line does what Catalina's
-  /// fuzz does (`rand:seed(exsss, ...)`); every draw below stays
-  /// `Random nextInteger:`.
-  seedRandom: s -> Nil =>
-    (Erlang rand) seed: #exsss with: {s, s + 1000, s + 2000}
-    nil
-
-  randomBytes: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    self randomBytes: n - 1 into: #()
-
-  randomBytes: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomBytes: n - 1 into: (acc addFirst: (Random nextInteger: 256) - 1)
+  testStringsCircular =>
+    self
+      forAll: (Gen tuple: {Gen binaryMaxSize: 32, Gen binaryMaxSize: 7, Gen boolean})
+      check: [:case |
+        {string, cruft, huffman} := case
+        wire := Binary fromIolist: #((HPACKTypes encodeBinary: string huffman: huffman), cruft)
+        self assert: (HPACKTypes decodeBinary: wire) equals: {#ok, string, cruft}
+      ]
