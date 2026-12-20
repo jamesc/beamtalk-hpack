@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Port of hpax's `HPAX.TableTest`: static/dynamic lookup, LRU eviction,
-/// protocol and dynamic resizes, plus a seeded add-lookup loop.
+/// protocol and dynamic resizes, plus an add-lookup property.
 TestCase subclass: HPACKTableTest
 
   testNew =>
@@ -137,37 +137,17 @@ TestCase subclass: HPACKTableTest
     self assert: t maxTableSize equals: 60
     self assert: t protocolMaxTableSize equals: 4096
 
-  testAddLookupSeeded =>
+  testAddLookup =>
     // hpax's property: a stored header is always found at index 62 in a
     // fresh table. Names are lowercase letters, 8+ long, so they never
     // collide with a static full entry.
-    self seedRandom: 40800311
-    200 timesRepeat: [
-      name := Binary fromBytes: (self randomLetters: 8 + ((Random nextInteger: 5) - 1))
-      value := Binary fromBytes: (self randomBytes: (Random nextInteger: 17) - 1)
-      t := (HPACKTable new: 10000 huffman: #never) add: name value: value
-      self assert: (t lookupByHeader: name value: value) equals: {#full, 62}
-    ]
+    self
+      forAll: (Arbitrary tuple: {HPACKArbitrary lowercaseName, HPACKArbitrary headerValue})
+      check: [:case |
+        {name, value} := case
+        t := (HPACKTable new: 10000 huffman: #never) add: name value: value
+        self assert: (t lookupByHeader: name value: value) equals: {#full, 62}
+      ]
 
   // === Helpers ===
   bin: s -> Binary => Binary fromIolist: s
-
-  /// See HPACKTypesTest: one FFI line seeds process-dictionary `rand`; all
-  /// draws stay `Random nextInteger:`.
-  seedRandom: s -> Nil =>
-    (Erlang rand) seed: #exsss with: {s, s + 1000, s + 2000}
-    nil
-
-  randomBytes: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    self randomBytes: n - 1 into: #()
-
-  randomBytes: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomBytes: n - 1 into: (acc addFirst: (Random nextInteger: 256) - 1)
-
-  randomLetters: n -> List => self randomLetters: n into: #()
-
-  randomLetters: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomLetters: n - 1 into: (acc addFirst: 96 + (Random nextInteger: 26))

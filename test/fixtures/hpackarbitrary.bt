@@ -1,0 +1,69 @@
+// Copyright 2026 hpack authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Arbitraries for the property tests (ADR 0163, decision 6: a library's
+/// domain generators live in its own `test/`). Each answers an `Arbitrary`
+/// built from the stdlib's; the simplest value of each is its first
+/// alternative, so a failing case shrinks toward the shortest block of plain
+/// `#store` headers.
+Object subclass: HPACKArbitrary
+
+  /// The four representation choices an encoder can make for one header.
+  class actions -> List => #(#store, #store_name, #no_store, #never_store)
+
+  /// Header names the static table knows, in the canonical `Binary` form.
+  class staticNames -> List =>
+    HPACKTable staticTable collect: [:e | HPACKTypes canon: (e at: 1)]
+
+  /// A header name: 1 to 10 arbitrary bytes, or one of the static names so
+  /// indexed and name-indexed encodings get exercised too.
+  class headerName -> Arbitrary(Object) =>
+    Arbitrary frequency: {
+      {
+        2,
+        (Arbitrary listOf: Arbitrary byte minSize: 1 maxSize: 10)
+          map: [:bytes | Binary fromBytes: bytes]
+      },
+      {1, Arbitrary elements: self staticNames}
+    }
+
+  /// A name of 8 to 12 lowercase letters. It never collides with a static
+  /// table entry, so a stored header is always found in the dynamic table.
+  class lowercaseName -> Arbitrary(Binary) =>
+    (Arbitrary listOf: (Arbitrary integerFrom: 97 to: 122) minSize: 8 maxSize: 12)
+      map: [:letters | Binary fromBytes: letters]
+
+  /// A header value: 0 to 16 arbitrary bytes.
+  class headerValue -> Arbitrary(Binary) => Arbitrary binaryMaxSize: 16
+
+  /// 1 to 3 `{#store, name, value}` headers.
+  class storeBlock -> Arbitrary(List) =>
+    (Arbitrary listOf: self header minSize: 1 maxSize: 3)
+      map: [:hs | hs collect: [:h | {#store, h at: 1, h at: 2}]]
+
+  /// An encoder step: a block of headers, or a resize of the encoder's table.
+  /// The resize stays within the 500 bytes both tables start with, since a
+  /// size update above the decoder's protocol maximum is a protocol error.
+  class step -> Arbitrary(Object) =>
+    Arbitrary oneOf: {
+      self headerBlock map: [:block | {#block, block}],
+      (Arbitrary integerFrom: 0 to: 500) map: [:n | {#resize, n}]
+    }
+
+  /// One of the four encoder actions.
+  class action -> Arbitrary(Symbol) => Arbitrary elements: self actions
+
+  /// A plain `{name, value}` header.
+  class header -> Arbitrary(Tuple) =>
+    Arbitrary tuple: {self headerName, self headerValue}
+
+  /// An `{action, name, value}` header, as `HPACK encode:table:` takes.
+  class actionHeader -> Arbitrary(Tuple) =>
+    Arbitrary tuple: {self action, self headerName, self headerValue}
+
+  /// A block of 0 to 3 plain headers.
+  class headers -> Arbitrary(List) => Arbitrary listOf: self header maxSize: 3
+
+  /// A block of 0 to 3 `{action, name, value}` headers.
+  class headerBlock -> Arbitrary(List) =>
+    Arbitrary listOf: self actionHeader maxSize: 3

@@ -4,8 +4,8 @@
 /// Port of hpax's `HPAXTest`, plus the RFC 7541 Appendix C examples end to
 /// end.
 ///
-/// hpax's StreamData properties become seeded random loops (`seedRandom:`
-/// plus class-side `Random`, as Catalina's fuzz seeds `rand`). The two
+/// hpax's StreamData properties become `forAll:check:` properties over the
+/// generators in `HPACKArbitrary` (ADR 0163). The two
 /// joedevivo/hpack interop properties have no Beamtalk counterpart — that
 /// library is not a dependency — so cross-implementation agreement rests on
 /// the RFC vectors below and the hpax-differential fixture
@@ -491,27 +491,27 @@ TestCase subclass: HPACKTest
     self assert: dec size equals: (enc size) - oldSize
     self assert: dec maxTableSize equals: 0
 
-  testDecodeRejectsMidBlockResizeSeeded =>
-    self seedRandom: 40800511
-    enc := HPACK newTable: 20000
-    dec := HPACK newTable: 20000
-    50 timesRepeat: [
-      headers := self randomStoreHeaders: 1 + ((Random nextInteger: 3) - 1)
-      {io, _} := HPACK encode: headers table: enc
-      wire := (self wire: io) concat: (Binary fromBytes: #(32))
-      self assert: (HPACK decode: wire table: dec) equals: {#error, #protocol_error}
-    ]
+  testDecodeRejectsMidBlockResize =>
+    self
+      forAll: HPACKArbitrary storeBlock
+      check: [:headers |
+        enc := HPACK newTable: 20000
+        dec := HPACK newTable: 20000
+        {io, _} := HPACK encode: headers table: enc
+        wire := (self wire: io) concat: (Binary fromBytes: #(32))
+        self assert: (HPACK decode: wire table: dec) equals: {#error, #protocol_error}
+      ]
 
-  testDecodeRejectsOversizeResizeSeeded =>
-    self seedRandom: 40800512
-    enc := HPACK newTable: 29
-    dec := HPACK newTable: 29
-    50 timesRepeat: [
-      headers := self randomStoreHeaders: 1 + ((Random nextInteger: 3) - 1)
-      {io, _} := HPACK encode: headers table: enc
-      wire := (Binary fromBytes: #(63)) concat: (self wire: io)
-      self assert: (HPACK decode: wire table: dec) equals: {#error, #protocol_error}
-    ]
+  testDecodeRejectsOversizeResize =>
+    self
+      forAll: HPACKArbitrary storeBlock
+      check: [:headers |
+        enc := HPACK newTable: 29
+        dec := HPACK newTable: 29
+        {io, _} := HPACK encode: headers table: enc
+        wire := (Binary fromBytes: #(63)) concat: (self wire: io)
+        self assert: (HPACK decode: wire table: dec) equals: {#error, #protocol_error}
+      ]
 
   // === One table per direction: a peer behind the encoder reads wrong ===
   testStalePeerTableDiverges =>
@@ -529,40 +529,69 @@ TestCase subclass: HPACKTest
     {#ok, headers3, _} := HPACK decode: (self wire: io3) table: dec1
     self assertHeaders: headers3 equals: #({(self bin: "a"), (self bin: "B2")})
 
-  // === Seeded loops (hpax's StreamData properties) ===
-  testSingleActionCircularSeeded =>
-    self seedRandom: 40800521
-    enc := HPACK newTable: 500
-    dec := HPACK newTable: 500
-    100 timesRepeat: [
-      action := #(#store, #store_name, #no_store, #never_store) at: (Random nextInteger: 4)
-      headers := self randomHeaders: (Random nextInteger: 4) - 1
-      {io, enc} := HPACK encode: action headers: headers table: enc
-      {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
-      self assertHeaders: decoded equals: headers
-    ]
+  // === Properties (hpax's StreamData properties) ===
+  testSingleActionCircular =>
+    self
+      forAll: (Arbitrary
+        listOf: (Arbitrary tuple: {HPACKArbitrary action, HPACKArbitrary headers})
+        maxSize: 10
+      )
+      check: [:rounds |
+        enc := HPACK newTable: 500 huffman: #always
+        dec := HPACK newTable: 500
+        rounds do: [:round |
+          {action, headers} := round
+          {io, enc} := HPACK encode: action headers: headers table: enc
+          {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
+          self assertHeaders: decoded equals: headers
+        ]
+        self assert: dec entries equals: enc entries
+      ]
 
-  testEncodeDecodeCircularSeeded =>
-    self seedRandom: 40800522
-    enc := HPACK newTable: 500
-    dec := HPACK newTable: 500
-    100 timesRepeat: [
-      headers := self randomActionHeaders: (Random nextInteger: 4) - 1
-      {io, enc} := HPACK encode: headers table: enc
-      {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
-      self assertHeaders: decoded equals: (self plainHeaders: headers)
-    ]
+  testEncodeDecodeCircular =>
+    self
+      forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 10)
+      check: [:blocks |
+        enc := HPACK newTable: 500 huffman: #always
+        dec := HPACK newTable: 500
+        blocks do: [:headers |
+          {io, enc} := HPACK encode: headers table: enc
+          {#ok, decoded, dec} := HPACK decode: (self wire: io) table: dec
+          self assertHeaders: decoded equals: (self plainHeaders: headers)
+        ]
+        self assert: dec entries equals: enc entries
+      ]
+
+  testTablesStayInStep =>
+    // After any header block, with resizes between blocks, the encoder's
+    // and the decoder's tables hold the same entries within the same bounds.
+    self
+      forAll: (Arbitrary listOf: HPACKArbitrary step maxSize: 20)
+      check: [:steps |
+        enc := HPACK newTable: 500
+        dec := HPACK newTable: 500
+        steps do: [:step |
+          {kind, arg} := step
+          kind =:= #resize
+            ifTrue: [
+              enc := HPACK resize: enc newMax: arg
+              self assert: enc size <= enc maxTableSize
+            ]
+            ifFalse: [
+              {io, enc} := HPACK encode: arg table: enc
+              {#ok, _, dec} := HPACK decode: (self wire: io) table: dec
+              self assert: dec entries equals: enc entries
+              self assert: dec size equals: enc size
+              self assert: dec maxTableSize equals: enc maxTableSize
+              self assert: enc size <= enc maxTableSize
+            ]
+        ]
+      ]
 
   // === Helpers ===
   bin: s -> Binary => Binary fromIolist: s
 
   wire: io -> Binary => Binary fromIolist: io
-
-  /// See HPACKTypesTest: one FFI line seeds process-dictionary `rand`; all
-  /// draws stay `Random nextInteger:`.
-  seedRandom: s -> Nil =>
-    (Erlang rand) seed: #exsss with: {s, s + 1000, s + 2000}
-    nil
 
   /// Assert two header lists hold the same bytes, whatever their classes
   /// (decoded output mixes `String` static hits with `Binary` literals).
@@ -578,33 +607,3 @@ TestCase subclass: HPACKTest
 
   plainHeaders: headers -> List =>
     headers collect: [:h | {(h at: 2), (h at: 3)}]
-
-  randomBytes: n -> List => self randomBytes: n into: #()
-
-  randomBytes: n into: acc =>
-    n =:= 0 ifTrue: [^acc]
-    self randomBytes: n - 1 into: (acc addFirst: (Random nextInteger: 256) - 1)
-
-  randomName -> Binary =>
-    (Random nextInteger: 3) =:= 1
-      ifTrue: [HPACKTypes canon: (self staticNames at: (Random nextInteger: self staticNames size))]
-      ifFalse: [Binary fromBytes: (self randomBytes: 1 + ((Random nextInteger: 10) - 1))]
-
-  staticNames -> List => HPACKTable staticTable collect: [:e | e at: 1]
-
-  randomHeaders: n -> List =>
-    n =:= 0 ifTrue: [^#()]
-    #({self randomName, (Binary fromBytes: (self randomBytes: (Random nextInteger: 17) - 1))})
-      ++ (self randomHeaders: n - 1)
-
-  randomStoreHeaders: n -> List =>
-    (self randomHeaders: n) collect: [:h | {#store, (h at: 1), (h at: 2)}]
-
-  randomActionHeaders: n -> List =>
-    (self randomHeaders: n) collect: [:h |
-      {
-        #(#store, #store_name, #no_store, #never_store) at: (Random nextInteger: 4),
-        (h at: 1),
-        (h at: 2)
-      }
-    ]
