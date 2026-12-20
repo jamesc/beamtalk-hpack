@@ -1,0 +1,80 @@
+# Copyright 2026 hpack authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Property soak (ADR 0163, decision 3, phase 4; BT-6458).
+#
+# Pull requests run the properties with a fixed seed (ci.yml). This runs the same
+# properties nightly with a random base seed and many more cases, so it explores
+# inputs the fixed seed never reaches. The command is the main repository's soak
+# (`just test-properties-soak` in jamesc/beamtalk), pointed at this package's `test/`.
+#
+# The seed is printed first. A failing property prints its name, case and replay token
+# in the log; replay it with `beamtalk test --property-replay <token>`, turn the shrunk
+# value into an example test, and classify it (runtime bug, contract gap, contract
+# undecided, or property bug). Never re-run to green.
+#
+# Triage (ADR 0163 decided question 7): this repository's own workflow, no shared
+# reusable workflow. A red scheduled run is the report; the failing run's job summary
+# carries the property lines and replay tokens.
+
+name: Property soak
+
+on:
+  schedule:
+    # 5am UTC daily, an hour before the main repository's nightly.
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Cases per property (default 10000)"
+        type: string
+        default: "10000"
+
+permissions:
+  contents: read
+
+# One soak at a time; a second waits rather than cancels.
+concurrency:
+  group: property-soak
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    # The soak step has its own, shorter timeout; this one also covers setup and the build.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Erlang/OTP
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.5"
+
+      - name: Install Beamtalk
+        run: |
+          curl -fsSL https://beamtalk.dev/install.sh | sudo sh -s -- --nightly --prefix /usr/local
+          beamtalk --version
+
+      - name: Build
+        run: beamtalk build
+
+      - name: Property soak (random seed)
+        timeout-minutes: 60
+        env:
+          CASES: ${{ inputs.cases || '10000' }}
+        run: |
+          set -o pipefail
+          beamtalk test test --property-seed random --property-cases "$CASES" \
+            --property-timeout-cap 300 2>&1 | tee soak.log
+
+      - name: Summarise failures
+        if: failure()
+        run: |
+          {
+            echo '### Property soak failed'
+            echo 'Replay with `beamtalk test --property-replay <token>`; do not re-run to green.'
+            echo '```'
+            grep -i -E 'seed|token|replay|property|counterexample|FAIL' soak.log | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
