@@ -20,6 +20,8 @@
 name: Property soak
 
 on:
+  push: # TEMP: registers the workflow for dispatch from this branch; removed before merge
+    branches: [claude/bt-6458-property-soak]
   schedule:
     # 5am UTC daily, an hour before the main repository's nightly.
     - cron: "0 5 * * *"
