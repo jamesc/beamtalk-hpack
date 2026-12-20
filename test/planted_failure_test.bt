@@ -1,0 +1,9 @@
+// Copyright 2026 hpack authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// TEMPORARY (BT-6458): a planted failure to show the soak goes red. Never merged.
+TestCase subclass: PlantedFailureTest
+  testPlanted =>
+    self
+      forAll: (Arbitrary integerFrom: 0 to: 100)
+      check: [:n | self assert: n < 50]
