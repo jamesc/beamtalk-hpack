@@ -134,12 +134,18 @@ TestCase subclass: HPACKContextTest
       check: [:blocks |
         enc := HPACKContext maxSize: 500
         dec := HPACKContext maxSize: 500
-        blocks do: [:headers |
-          result := dec decode: (enc encode: headers)
-          self assertHeaders: result unwrap equals: (self plainHeaders: headers)
+        [
+          blocks do: [:headers |
+            result := dec decode: (enc encode: headers)
+            self assertHeaders: result unwrap equals: (self plainHeaders: headers)
+          ]
+          self assert: dec table size equals: enc table size
+          self assert: dec table length equals: enc table length
         ]
-        self assert: dec table size equals: enc table size
-        self assert: dec table length equals: enc table length
+          ensure: [
+            enc stop
+            dec stop
+          ]
       ]
 
   testSingleActionRoundTrip =>
@@ -151,13 +157,19 @@ TestCase subclass: HPACKContextTest
       check: [:rounds |
         enc := HPACKContext maxSize: 500 huffman: #always
         dec := HPACKContext maxSize: 500
-        rounds do: [:round |
-          {action, headers} := round
-          result := dec decode: (enc encode: action headers: headers)
-          self assertHeaders: result unwrap equals: headers
+        [
+          rounds do: [:round |
+            {action, headers} := round
+            result := dec decode: (enc encode: action headers: headers)
+            self assertHeaders: result unwrap equals: headers
+          ]
+          self assert: dec table size equals: enc table size
+          self assert: dec table length equals: enc table length
         ]
-        self assert: dec table size equals: enc table size
-        self assert: dec table length equals: enc table length
+          ensure: [
+            enc stop
+            dec stop
+          ]
       ]
 
   testMatchesFunctionalApi =>
@@ -167,26 +179,55 @@ TestCase subclass: HPACKContextTest
       check: [:steps |
         ctx := HPACKContext maxSize: 500
         t := HPACK newTable: 500
-        steps do: [:step |
-          {kind, arg} := step
-          kind =:= #resize
-            ifTrue: [
-              ctx resize: arg
-              t := HPACK resize: t newMax: arg
-            ]
-            ifFalse: [
-              encoded := HPACK encode: arg table: t
-              t := encoded at: 2
-              self
-                assert: (ctx encode: arg) toBytes
-                equals: (Binary fromIolist: (encoded at: 1)) toBytes
-            ]
-        ]
-        self assert: ctx table size equals: t size
-        self assert: ctx table length equals: t length
+        [
+          steps do: [:step |
+            {kind, arg} := step
+            kind =:= #resize
+              ifTrue: [
+                ctx resize: arg
+                t := HPACK resize: t newMax: arg
+              ]
+              ifFalse: [
+                encoded := HPACK encode: arg table: t
+                t := encoded at: 2
+                self
+                  assert: (ctx encode: arg) toBytes
+                  equals: (Binary fromIolist: (encoded at: 1)) toBytes
+              ]
+          ]
+          self assert: ctx table size equals: t size
+          self assert: ctx table length equals: t length
+        ] ensure: [ctx stop]
       ]
 
+  testPropertiesLeaveNoProcesses =>
+    // Each case stops its actors in an `ensure:`. Without that, a 100-case
+    // run leaves 200 processes (BT-6514); allow a little slack for the
+    // engine's own process and for unrelated processes exiting.
+    start := self processCount
+    self
+      forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 3)
+      check: [:blocks |
+        enc := HPACKContext maxSize: 500
+        dec := HPACKContext maxSize: 500
+        [
+          blocks do: [:headers | dec decode: (enc encode: headers)]
+          true
+        ]
+          ensure: [
+            enc stop
+            dec stop
+          ]
+      ]
+    left := self processCount - start
+    self assert: left < 20
+
   // === Helpers (as HPACKTest) ===
+  processCount -> Integer =>
+    (Erlang erlang system_info: #process_count) match: [
+      n :: Integer -> n;
+      _ -> 0
+    ]
 
   /// Assert two header lists hold the same bytes, whatever their classes
   /// (decoded output mixes `String` static hits with `Binary` literals).
