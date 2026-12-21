@@ -40,7 +40,7 @@ TestCase subclass: HPACKInteropTest
     ]
     self assert: count equals: 11
 
-  fixtureLines -> List =>
+  fixtureLines -> List(String) =>
     (File readAll: "test/fixtures/hpax_vectors.txt") unwrap lines
 
   runVectors: lines enc: enc dec: dec count: n =>
