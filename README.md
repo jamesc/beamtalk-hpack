@@ -127,3 +127,7 @@ Notes:
   `lookupBytes:`, `encodeBytes:`, `decodeBytes:` inside).
 - `persistent_term` lookups measured ~0.05µs — the build-once design pays
   for itself immediately; first use builds the tables in a few tens of ms.
+
+## License
+
+Apache-2.0 -- Copyright 2026 James Casey
