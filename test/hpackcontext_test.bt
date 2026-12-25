@@ -200,34 +200,34 @@ TestCase subclass: HPACKContextTest
         ] ensure: [ctx stop]
       ]
 
-  testPropertiesLeaveNoProcesses =>
+  testPropertiesLeaveNoActors =>
     // Each case stops its actors in an `ensure:`. Without that, a 100-case
-    // run leaves 200 processes (BT-6514); allow a little slack for the
-    // engine's own process and for unrelated processes exiting.
-    start := self processCount
-    self
-      forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 3)
-      check: [:blocks |
-        enc := HPACKContext maxSize: 500
-        dec := HPACKContext maxSize: 500
-        [
-          blocks do: [:headers | dec decode: (enc encode: headers)]
-          true
-        ]
-          ensure: [
-            enc stop
-            dec stop
+    // run leaves 200 of them (BT-6514). Only the actors made here are looked
+    // at: the node's process count also holds processes of the property engine
+    // and of other tests (BT-7166).
+    actors := Ets new: #hpack_property_actors type: #set
+    [
+      self
+        forAll: (Arbitrary listOf: HPACKArbitrary headerBlock maxSize: 3)
+        check: [:blocks |
+          enc := HPACKContext maxSize: 500
+          dec := HPACKContext maxSize: 500
+          actors at: enc put: true
+          actors at: dec put: true
+          [
+            blocks do: [:headers | dec decode: (enc encode: headers)]
+            true
           ]
-      ]
-    left := self processCount - start
-    self assert: left < 20
+            ensure: [
+              enc stop
+              dec stop
+            ]
+        ]
+      self deny: actors isEmpty
+      self assert: (actors keys select: [:each | each isAlive]) isEmpty
+    ] ensure: [actors delete]
 
   // === Helpers (as HPACKTest) ===
-  processCount -> Integer =>
-    (Erlang erlang system_info: #process_count) match: [
-      n :: Integer -> n;
-      _ -> 0
-    ]
 
   /// Assert two header lists hold the same bytes, whatever their classes
   /// (decoded output mixes `String` static hits with `Binary` literals).
